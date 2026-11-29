@@ -1,22 +1,19 @@
-/* Main study script. Flow:
- *   device check -> get list number -> load list JSON -> consent -> instructions
- *   -> fullscreen -> [preload block -> trials] x N -> feedback -> save -> back to Prolific
+/* Runs the study named in js/config.js (ACTIVE_STUDY), or the one given with ?study=<id>.
+ * Each study is a file studies/<id>.js (see studies/study1_k.js); js/study-plan.js checks
+ * it and works out each participant's trials.
+ *
+ * Flow: load + check the study -> device check -> list number (DataPipe rotation)
+ *   -> consent -> instructions -> [fullscreen] -> practice -> real trials
+ *   -> feedback -> save (DataPipe, or download) -> back to Prolific
  *
  * URL options (for testing):
- *   ?debug=1   save data to your computer, don't force fullscreen
- *   ?list=1    use lists/list_1.json instead of asking DataPipe
+ *   ?debug=1        data is downloaded at the end, TODOs are allowed, trial details are shown
+ *   ?list=1         use list 1 (counting from 0) instead of asking DataPipe (also for top-ups)
+ *   ?study=<id>     run studies/<id>.js instead of ACTIVE_STUDY
+ *   ?videos=<url>   with debug=1 only: load the videos from another folder, e.g. raw_videos/k_30/
  */
 
-// ---- R2 video test ----------------------------------------------------------
-// true: run only the short R2 test block below (no DataPipe, no Prolific).
-// false: run the normal study.
-const VIDEO_TEST = true;
-const STIMULUS_BASE = "https://pub-a6a8ec460eda40c099c355d82f39e3c8.r2.dev/"; // public, ends with /
-const TEST_FILES = ["3_testaudio_0_2_2.mp4", "3_testaudio_0_3_3.mp4"];
-
 const jsPsych = initJsPsych({
-  // Test mode only: show the collected data at the end.
-  on_finish: VIDEO_TEST ? () => jsPsych.data.displayData() : undefined,
   show_progress_bar: true,
   auto_update_progress_bar: false,
   message_progress_bar: "Progress",
@@ -24,182 +21,351 @@ const jsPsych = initJsPsych({
 
 const url = (k) => jsPsych.data.getURLVariable(k);
 const DEBUG = url("debug") === "1";
-const SAVE_ONLINE = !DEBUG && CONFIG.DATAPIPE_ID !== "";
-
 const PID = url("PROLIFIC_PID") || "anon";
-const STUDY_ID = url("STUDY_ID") || "none";
+const PROLIFIC_STUDY_ID = url("STUDY_ID") || "none";
 const SESSION_ID = url("SESSION_ID") || jsPsych.randomization.randomID(10);
 
-// ---------------------------------------------------------------------------
-// Fullscreen guard: if the participant leaves fullscreen during the task,
-// cover the page until they go back (a click is required to re-enter).
-let inTask = false;
-let fullscreenExits = 0;
-let alertSaveFailed = false;
-const overlay = document.createElement("div");
-overlay.id = "fs-overlay";
-overlay.innerHTML = `<div><p>This study must be done in full screen.</p>
-  <button class="jspsych-btn" id="fs-return">Return to full screen</button></div>`;
-document.body.appendChild(overlay);
-document.getElementById("fs-return").addEventListener("click", () => {
-  document.documentElement.requestFullscreen().catch(() => {});
-});
-document.addEventListener("fullscreenchange", () => {
-  const isFs = !!document.fullscreenElement;
-  if (!isFs && inTask) fullscreenExits += 1;
-  overlay.style.display = !isFs && inTask && !DEBUG ? "flex" : "none";
-});
+const DEFAULT_TEXTS = {
+  consent: `<h2>Consent</h2><p><i>Add your IRB-approved consent text to the study config (texts.consent).</i></p>`,
+  instructions: [`<h2>Instructions</h2><p>Watch each video to the end, then answer the questions under it.</p>`],
+  after_practice: `<h2>Practice finished</h2><p>The real study starts now.</p>`,
+};
 
-// ---------------------------------------------------------------------------
+// ---- Trial types --------------------------------------------------------------------
+// One entry per kind of trial screen. A new kind adds an entry here (and its plugin);
+// studies that use the existing kinds don't change.
+const TYPES = {
+  video_rating: {
+    preloadTrials: 10, // trials whose videos are downloaded per loading screen
+    plan: (study, listIndex) => StudyPlan.buildPlan(study, listIndex, jsPsych.randomization.shuffle),
+    videos: (t) => [t.src],
+    trial: (study, t, ctx) => ({
+      type: jsPsychVideoRating,
+      src: t.src,
+      header: t.is_practice ? `Practice ${t.position} of ${ctx.nPractice}` : `Video ${t.position} of ${ctx.nMain}`,
+      question: t.question,
+      answers: t.answers,
+      likert: study.likert,
+      debug_label: DEBUG
+        ? `utterance ${t.utterance} · ${t.condition} · slot ${t.slot} · list ${ctx.listIndex} ` +
+          `(${ctx.list.join(",")}) · ${escapeHtml(t.src.split("/").pop())}`
+        : null,
+      meta: {
+        task: "video_rating",
+        is_practice: t.is_practice,
+        position: t.position,
+        utterance: t.utterance,
+        block: t.block,
+        condition: t.condition,
+        slot: t.slot,
+      },
+    }),
+  },
+  video_ranking: {
+    preloadTrials: 4, // 3 videos (~0.7 MB each) per trial
+    plan: (study, listIndex) => StudyPlan.buildPlan(study, listIndex, jsPsych.randomization.shuffle),
+    videos: (t) => t.srcs,
+    trial: (study, t, ctx) => ({
+      type: jsPsychVideoRanking,
+      srcs: t.srcs,
+      versions: t.versions,
+      rankings: study.rankings,
+      header: `Set ${t.position} of ${ctx.nMain}`,
+      debug_label: DEBUG
+        ? `${t.group} · ${t.setting} · left to right: ${t.versions.join(", ")} · order ${t.rotation} · list ${ctx.listIndex}`
+        : null,
+      meta: {
+        task: "video_ranking",
+        is_practice: false,
+        position: t.position,
+        setting: t.setting,
+        group: t.group,
+        rotation: t.rotation,
+      },
+    }),
+  },
+  video_pair: {
+    preloadTrials: 6, // 2-3 files (~0.2-0.7 MB each) per trial
+    plan: (study, listIndex) => StudyPlan.buildPlan(study, listIndex, jsPsych.randomization.shuffle),
+    videos: (t) => [...new Set([t.left.video, t.left.audio, t.right.video, t.right.audio].filter(Boolean))],
+    trial: (study, t, ctx) => ({
+      type: jsPsychVideoPair,
+      left: t.left,
+      right: t.right,
+      playback: study.playback,
+      question: study.question,
+      answers: study.answers,
+      header: `Pair ${t.position} of ${ctx.nMain}`,
+      debug_label: DEBUG
+        ? [t.left, t.right].map((s, i) => `${i ? "right" : "left"}: ${s.role} ${escapeHtml(s.video.split("/").pop())}` +
+            (s.audio ? ` + sound of ${escapeHtml(s.audio.split("/").pop())}` : "")).join(" · ") +
+          ` · list ${ctx.listIndex}`
+        : null,
+      meta: {
+        task: "video_pair",
+        is_practice: false,
+        position: t.position,
+        pair: t.pair,
+        rotation: t.rotation,
+      },
+    }),
+  },
+};
+
+// ---- Helpers --------------------------------------------------------------------------
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+
 function blockMessage(html) {
   document.body.innerHTML = `<div class="block-msg">${html}</div>`;
 }
 
-function isProbablyMobile() {
-  const touch = navigator.maxTouchPoints > 1 && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
-  return touch || window.screen.width < CONFIG.MIN_SCREEN_WIDTH;
+function fail(err) {
+  console.error(err);
+  blockMessage(`<p>Sorry, the study could not start (${escapeHtml(err.message)}).</p>
+    <p>Please reload the page. If it happens again, please message the researcher.</p>`);
 }
 
-async function getListIndex() {
+// The DataPipe plugin reports success: true when the request itself fails (no connection,
+// or a non-JSON reply): it then returns an Error, which has no "error" field. Only a JSON
+// reply without an "error" field counts as saved.
+function uploadSucceeded(d) {
+  const r = d && d.result;
+  return !!(d && d.success && r && typeof r === "object" && !(r instanceof Error) && !r.error);
+}
+
+function prolificUrl(code) {
+  return `https://app.prolific.com/submissions/complete?cc=${encodeURIComponent(code)}`;
+}
+
+function deviceKind() {
+  const ua = navigator.userAgent;
+  if (/iPad/.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua))) return "tablet";
+  if (/Mobi|iPhone|iPod/i.test(ua)) return "phone";
+  if (/Android/i.test(ua)) return "tablet";
+  return "desktop";
+}
+
+function isSmallOrTouch(minWidth) {
+  return deviceKind() !== "desktop" || window.screen.width < minWidth;
+}
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error(`could not load ${src.split("?")[0]}`));
+    document.head.appendChild(s);
+  });
+}
+
+async function loadStudy(name) {
+  if (!/^[A-Za-z0-9_-]+$/.test(name || "")) throw new Error(`"${name}" is not a valid study name`);
+  // The time stamp stops browsers from using an old cached copy of the config.
+  await loadScript(`studies/${name}.js?v=${Date.now()}`);
+  const study = StudyPlan.getStudy(name);
+  if (!study) {
+    throw new Error(`studies/${name}.js did not register a study with id "${name}" ` +
+      `(check its "id", and the browser console for a typo)`);
+  }
+  return study;
+}
+
+// The list number is kept per participant, so a reload doesn't use up another rotation slot.
+function rememberedList(key) {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? null : Number(v);
+  } catch (e) {
+    return null;
+  }
+}
+function rememberList(key, k) {
+  try {
+    localStorage.setItem(key, String(k));
+  } catch (e) {
+    /* private mode etc.: not essential */
+  }
+}
+
+async function getListIndex(study, saveOnline) {
+  const n = study.lists.length;
   const forced = url("list");
-  if (forced !== undefined) return Number(forced);
-  if (!SAVE_ONLINE) return 0;
-  const c = await jsPsychPipe.getCondition(CONFIG.DATAPIPE_ID);
+  if (forced !== undefined) {
+    const k = Number(forced);
+    if (!Number.isInteger(k) || k < 0 || k >= n) throw new Error(`?list=${forced} is not a list number (0 to ${n - 1})`);
+    return k;
+  }
+  if (!saveOnline) return 0;
+  const key = `gesture-study:${study.id}:list:${PID}`;
+  const saved = PID !== "anon" ? rememberedList(key) : null;
+  if (Number.isInteger(saved) && saved >= 0 && saved < n) return saved;
+  const c = await jsPsychPipe.getCondition(study.datapipe_id);
   if (typeof c !== "number") throw new Error("DataPipe condition assignment failed: " + JSON.stringify(c));
-  return c % CONFIG.N_LISTS;
+  const k = ((c % n) + n) % n;
+  if (PID !== "anon") rememberList(key, k);
+  return k;
 }
 
-function makeTrial(t) {
-  return {
-    type: jsPsychPairwiseVideo,
-    left_src: t.left.src,
-    right_src: t.right.src,
-    question: CONFIG.QUESTION,
-    choices: CONFIG.CHOICES,
-    playback: CONFIG.PLAYBACK,
-    muted: CONFIG.MUTED,
-    video_width: CONFIG.VIDEO_WIDTH,
-    attention_text: t.attention_target != null
-      ? `[Attention check] Please choose “${CONFIG.CHOICES[t.attention_target]}”.`
-      : null,
-    attention_target: t.attention_target ?? null,
-    // Systems/clips are NOT in the public list files; decode_results.py adds them
-    // from the private manifest using left_src / right_src.
-    meta: {
-      task: "pairwise",
-      is_attention: t.attention_target != null,
-    },
-  };
+// ---- Fullscreen guard (only for studies with require_fullscreen: true) ---------------
+// If the participant leaves fullscreen during the task, cover the page until they go back.
+let inTask = false;
+let fullscreenExits = 0;
+function setupFullscreenGuard() {
+  const overlay = document.createElement("div");
+  overlay.id = "fs-overlay";
+  overlay.innerHTML = `<div><p>This study must be done in full screen.</p>
+    <button class="jspsych-btn" id="fs-return">Return to full screen</button></div>`;
+  document.body.appendChild(overlay);
+  document.getElementById("fs-return").addEventListener("click", () => {
+    document.documentElement.requestFullscreen().catch(() => {});
+  });
+  document.addEventListener("fullscreenchange", () => {
+    const isFs = !!document.fullscreenElement;
+    if (!isFs && inTask) fullscreenExits += 1;
+    overlay.style.display = !isFs && inTask && !DEBUG ? "flex" : "none";
+  });
 }
 
+// ---- Study ------------------------------------------------------------------------------
 async function main() {
-  if (isProbablyMobile() && !DEBUG) {
+  let study;
+  try {
+    study = await loadStudy(url("study") || CONFIG.ACTIVE_STUDY);
+  } catch (err) {
+    return fail(err);
+  }
+
+  const { errors, warnings } = StudyPlan.validateStudy(study, { strict: !DEBUG });
+  warnings.forEach((w) => console.warn(`[${study.id}] ${w}`));
+  if (errors.length) {
+    console.error(`[${study.id}] config errors:`, errors);
+    blockMessage(`<p>The study configuration has problems, so the study can't start:</p>
+      <ul style="text-align:left">${errors.map((e) => `<li>${escapeHtml(e)}</li>`).join("")}</ul>
+      <p>If you are a participant, please message the researcher.</p>`);
+    return;
+  }
+
+  if (DEBUG && url("videos")) {
+    let base = url("videos");
+    if (!base.endsWith("/")) base += "/";
+    study = { ...study, video_base_url: base };
+  }
+
+  if (!study.allow_mobile && !DEBUG && isSmallOrTouch(study.min_screen_width || 1000)) {
     blockMessage(`<p>This study needs a desktop or laptop computer with a large screen.</p>
       <p>Please return the study on Prolific. Sorry for the inconvenience.</p>`);
     return;
   }
 
-  let listIndex, list;
+  const SAVE_ONLINE = !DEBUG && !!study.datapipe_id;
+  let listIndex;
   try {
-    listIndex = await getListIndex();
-    const res = await fetch(`lists/list_${listIndex}.json`, { cache: "no-store" });
-    if (!res.ok) throw new Error(`lists/list_${listIndex}.json: HTTP ${res.status}`);
-    list = await res.json();
+    listIndex = await getListIndex(study, SAVE_ONLINE);
   } catch (err) {
-    console.error(err);
-    blockMessage(`<p>Sorry, the study could not start (${err.message}).</p>
-      <p>Please reload the page. If it happens again, message the researcher on Prolific.</p>`);
-    return;
+    return fail(err);
   }
+  const list = study.lists[listIndex];
+  const type = TYPES[study.type];
+  const plan = type.plan(study, listIndex);
+  const ctx = { listIndex, list, nPractice: plan.practice.length, nMain: plan.main.length };
 
   jsPsych.data.addProperties({
     prolific_pid: PID,
-    study_id: STUDY_ID,
+    study_id: PROLIFIC_STUDY_ID,
     session_id: SESSION_ID,
+    study_config: study.id,
+    study_version: study.version,
     list_index: listIndex,
-    study_version: CONFIG.STUDY_VERSION,
+    list: list.join(","),
+    device: deviceKind(),
+    debug: DEBUG,
   });
 
-  const trials = list.trials;
-  const total = trials.length;
+  const texts = { ...DEFAULT_TEXTS, ...(study.texts || {}) };
+  const total = plan.practice.length + plan.main.length;
   let done = 0;
+  const countProgress = () => {
+    done += 1;
+    jsPsych.progressBar.progress = done / total;
+  };
   const timeline = [];
 
-  // --- Consent -------------------------------------------------------------
+  // --- Consent ---------------------------------------------------------------------------
   timeline.push({
     type: jsPsychHtmlButtonResponse,
-    stimulus: `<div class="text-page">
-      <h2>Consent</h2>
-      <p><i>Replace this text with your IRB-approved consent form.</i></p>
-      <p>In this study you will watch short videos of animated characters and compare them.
-         It takes about ${list.estimated_minutes ?? 20} minutes.</p>
-    </div>`,
+    stimulus: `<div class="text-page">${texts.consent}</div>`,
     choices: ["I agree", "I do not agree"],
     data: { task: "consent" },
     on_finish: (d) => {
       if (d.response === 1) {
-        jsPsych.abortExperiment(`<p>You chose not to participate. Redirecting you to Prolific…</p>`);
-        setTimeout(() => {
-          window.location.href = `https://app.prolific.com/submissions/complete?cc=${CONFIG.PROLIFIC_NO_CONSENT_CODE}`;
-        }, 1500);
+        jsPsych.abortExperiment(`<p>You chose not to take part.${SAVE_ONLINE ? " Redirecting you to Prolific…" : ""}</p>`);
+        if (SAVE_ONLINE) {
+          setTimeout(() => { window.location.href = prolificUrl(study.prolific_no_consent_code); }, 1500);
+        }
       }
     },
   });
 
-  // --- Instructions --------------------------------------------------------
+  // --- Instructions ------------------------------------------------------------------------
   timeline.push({
     type: jsPsychInstructions,
-    pages: [
-      `<div class="text-page"><h2>Instructions</h2>
-        <p>On each screen you will see <b>two videos</b> of an animated character.</p>
-        <p>Press <b>Play</b> and watch both videos to the end. The answer buttons unlock only after that.</p>
-        <p>Then answer: <i>${CONFIG.QUESTION}</i></p></div>`,
-      `<div class="text-page"><h2>Before you start</h2>
-        <p>The study runs in <b>full screen</b>. Please don't switch tabs or windows.
-           If you do, the videos restart.</p>
-        <p>Some screens contain attention checks. Please read everything carefully.</p></div>`,
-    ],
+    pages: texts.instructions.map((p) => `<div class="text-page">${p}</div>`),
     show_clickable_nav: true,
+    button_label_previous: "Back",
+    button_label_next: "Next",
     data: { task: "instructions" },
   });
 
-  timeline.push({
-    type: jsPsychFullscreen,
-    fullscreen_mode: true,
-    message: `<p>The study will now switch to full screen.</p>`,
-    button_label: "Enter full screen",
-    on_finish: () => { inTask = true; },
-  });
-
-  // --- Trials, preloaded in small blocks -----------------------------------
-  for (let i = 0; i < total; i += CONFIG.PRELOAD_BLOCK) {
-    const block = trials.slice(i, i + CONFIG.PRELOAD_BLOCK);
+  if (study.require_fullscreen) {
+    setupFullscreenGuard();
     timeline.push({
-      type: jsPsychPreload,
-      video: block.flatMap((t) => [t.left.src, t.right.src]),
-      message: "<p>Loading videos…</p>",
-      max_load_time: 60000,
-      continue_after_error: true, // the trial itself shows an error if a video is missing
-      data: { task: "preload" },
+      type: jsPsychFullscreen,
+      fullscreen_mode: true,
+      message: `<p>The study will now switch to full screen.</p>`,
+      button_label: "Enter full screen",
+      on_finish: () => { inTask = true; },
     });
-    block.forEach((t) =>
-      timeline.push({
-        ...makeTrial(t),
-        on_finish: () => {
-          done += 1;
-          jsPsych.progressBar.progress = done / total;
-        },
-      })
-    );
   }
 
-  // --- End-of-study questions ----------------------------------------------
-  timeline.push({
-    type: jsPsychFullscreen,
-    fullscreen_mode: false,
-    delay_after: 0,
-    on_start: () => { inTask = false; },
+  // --- Trials --------------------------------------------------------------------------------
+  const preload = (trials) => ({
+    type: jsPsychPreload,
+    video: trials.flatMap(type.videos),
+    message: "<p>Loading videos…</p>",
+    max_load_time: 60000,
+    continue_after_error: true, // the trial then loads the video itself, and says so if that fails too
+    data: { task: "preload" },
   });
+  const trialNode = (t) => ({ ...type.trial(study, t, ctx), on_finish: countProgress });
+
+  if (plan.practice.length) {
+    timeline.push(preload(plan.practice));
+    plan.practice.forEach((t) => timeline.push(trialNode(t)));
+    timeline.push({
+      type: jsPsychHtmlButtonResponse,
+      stimulus: `<div class="text-page">${texts.after_practice}</div>`,
+      choices: ["Start"],
+      data: { task: "after_practice" },
+    });
+  }
+  for (let i = 0; i < plan.main.length; i += type.preloadTrials) {
+    const chunk = plan.main.slice(i, i + type.preloadTrials);
+    timeline.push(preload(chunk));
+    chunk.forEach((t) => timeline.push(trialNode(t)));
+  }
+
+  // --- End-of-study questions --------------------------------------------------------------
+  if (study.require_fullscreen) {
+    timeline.push({
+      type: jsPsychFullscreen,
+      fullscreen_mode: false,
+      delay_after: 0,
+      on_start: () => { inTask = false; },
+    });
+  }
   timeline.push({
     type: jsPsychSurveyHtmlForm,
     preamble: "<h3>Almost done</h3>",
@@ -207,53 +373,55 @@ async function main() {
       <p>Did any video fail to play or stutter?<br>
         <label><input type="radio" name="playback_problems" value="no" required> No</label>
         <label><input type="radio" name="playback_problems" value="yes"> Yes</label></p>
-      <p>Any comments? (optional)<br><textarea name="comments" rows="4" cols="60"></textarea></p>
+      <p><label for="comments">Any comments? (optional)</label><br>
+        <textarea id="comments" name="comments" rows="4"></textarea></p>
     </div>`,
     button_label: "Continue",
     data: { task: "feedback" },
   });
 
-  // --- Save ------------------------------------------------------------------
-  const filename = `${CONFIG.STUDY_VERSION}_list${listIndex}_${PID}_${SESSION_ID}.csv`;
+  // --- Save ------------------------------------------------------------------------------------
+  const filename = `${study.version}_list${listIndex}_${PID}_${SESSION_ID}.csv`;
   const addSummary = () =>
     jsPsych.data.addProperties({
       fullscreen_exits: fullscreenExits,
       user_agent: navigator.userAgent,
       screen: `${window.screen.width}x${window.screen.height}`,
     });
+  let saveFailed = false;
 
   if (SAVE_ONLINE) {
     timeline.push({
       type: jsPsychPipe,
       action: "save",
-      experiment_id: CONFIG.DATAPIPE_ID,
+      experiment_id: study.datapipe_id,
       filename,
       data_string: () => { addSummary(); return jsPsych.data.get().csv(); },
-      on_start: () => { inTask = false; },
       on_finish: (d) => {
-        // If the upload failed, let the participant download the file and send it to you.
-        if (!d.success) {
+        // If the upload failed, the participant downloads the file and sends it to you.
+        if (!uploadSucceeded(d)) {
           console.error("DataPipe save failed:", d.result);
+          d.success = false;
           jsPsych.data.get().localSave("csv", filename);
-          alertSaveFailed = true;
+          saveFailed = true;
         }
       },
     });
     timeline.push({
-      conditional_function: () => alertSaveFailed,
+      conditional_function: () => saveFailed,
       timeline: [{
         type: jsPsychHtmlButtonResponse,
-        stimulus: `<p><b>Your data could not be uploaded automatically.</b></p>
-          <p>A file named <code>${filename}</code> was downloaded. Please send it to the researcher
-             through Prolific's messaging. You will still be paid.</p>`,
+        stimulus: `<div class="text-page"><p><b>Your data could not be uploaded automatically.</b></p>
+          <p>A file named <code>${escapeHtml(filename)}</code> was downloaded. Please send it to the researcher
+             through Prolific's messaging. You will still be paid.</p></div>`,
         choices: ["Continue"],
       }],
     });
   } else {
     timeline.push({
       type: jsPsychHtmlButtonResponse,
-      stimulus: `<p><b>Test mode:</b> no DataPipe ID is set (or ?debug=1),
-                 so the data will be downloaded as <code>${filename}</code>.</p>`,
+      stimulus: `<div class="text-page"><p><b>Test mode:</b> ${DEBUG ? "?debug=1 is set" : "this study has no DataPipe ID"},
+        so the data is downloaded as <code>${escapeHtml(filename)}</code>.</p></div>`,
       choices: ["Download data"],
       on_finish: () => { addSummary(); jsPsych.data.get().localSave("csv", filename); },
     });
@@ -261,53 +429,16 @@ async function main() {
 
   timeline.push({
     type: jsPsychHtmlButtonResponse,
-    stimulus: `<p>Thank you! Your responses have been saved.</p>
-      <p>Press the button to go back to Prolific and finish.</p>`,
-    choices: ["Back to Prolific"],
+    stimulus: SAVE_ONLINE
+      ? `<p>Thank you! Your responses have been saved.</p><p>Press the button to go back to Prolific and finish.</p>`
+      : `<p>Thank you! That's the end of the study (test mode: no redirect to Prolific).</p>`,
+    choices: [SAVE_ONLINE ? "Back to Prolific" : "Finish"],
     on_finish: () => {
-      if (SAVE_ONLINE) {
-        window.location.href = `https://app.prolific.com/submissions/complete?cc=${CONFIG.PROLIFIC_COMPLETION_CODE}`;
-      }
+      if (SAVE_ONLINE) window.location.href = prolificUrl(study.prolific_completion_code);
     },
   });
 
   await jsPsych.run(timeline);
 }
 
-// Minimal R2 test: preload -> Start click (lets videos autoplay with sound)
-// -> both videos in random order. Runs before any DataPipe call, so it
-// doesn't use up a condition number.
-async function runVideoTest() {
-  const stimuli = TEST_FILES.map((file) => ({ file, sources: [STIMULUS_BASE + file] }));
-
-  await jsPsych.run([
-    {
-      type: jsPsychPreload,
-      video: stimuli.flatMap((s) => s.sources),
-      message: "<p>Loading videos…</p>",
-      data: { task: "preload" },
-    },
-    {
-      type: jsPsychHtmlButtonResponse,
-      stimulus: "<p>Video test. Press Start to play the videos.</p>",
-      choices: ["Start"],
-      data: { task: "start" },
-    },
-    {
-      timeline: [{
-        type: jsPsychVideoButtonResponse,
-        stimulus: jsPsych.timelineVariable("sources"),
-        prompt: "<p>Placeholder question: did this video play correctly?</p>",
-        choices: ["Yes", "No"],
-        response_allowed_while_playing: false,
-        width: 640,
-        data: { task: "video_test", video: jsPsych.timelineVariable("file") },
-      }],
-      timeline_variables: stimuli,
-      randomize_order: true,
-    },
-  ]);
-}
-
-if (VIDEO_TEST) runVideoTest();
-else main();
+main();

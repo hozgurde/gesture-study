@@ -1,8 +1,136 @@
 body { background: #f4f4f4; }
 
-.text-page { max-width: 720px; margin: 0 auto; line-height: 1.5; }
+/* jsPsych's content box is a flex item, which by default can't get narrower than its content.
+   Let it shrink to the screen on phones instead of overflowing sideways. */
+.jspsych-content { min-width: 0; }
 
-/* Pairwise video trial */
+.text-page { max-width: 720px; margin: 0 auto; line-height: 1.5; }
+.text-page textarea { width: 100%; box-sizing: border-box; font: inherit; }
+
+/* ---- Video rating trial (js/plugin-video-rating.js) ------------------------------
+   Phone first: one column, the rating options stacked under each statement.
+   From 640px wide, the statements become a grid with the scale labels as column
+   headers (like Qualtrics). */
+.vr-wrap { width: 760px; max-width: 100%; margin: 0 auto; padding-bottom: 24px; text-align: left; line-height: 1.4; }
+.vr-header { font-size: 14px; color: #666; margin: 4px 0 6px; }
+.vr-debug {
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #6b4a00; background: #fff6dd; border: 1px solid #ecd18a; border-radius: 4px;
+  padding: 4px 8px; margin-bottom: 8px; overflow-wrap: anywhere;
+}
+.vr-video-box { background: #000; border-radius: 8px; overflow: hidden; }
+.vr-video-box video {
+  display: block; width: 100%; height: auto; max-height: 55vh; margin: 0 auto;
+  pointer-events: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+}
+.vr-controls { display: flex; justify-content: center; margin: 12px 0 6px; }
+.vr-wrap .jspsych-btn { font-size: 17px; min-height: 44px; padding: 8px 20px; }
+.vr-wrap .jspsych-btn:disabled { opacity: .45; cursor: not-allowed; }
+.vr-play { min-width: 170px; }
+.vr-status { text-align: center; min-height: 1.4em; color: #333; font-size: 16px; }
+.vr-error { color: #b00020; }
+
+.vr-section { margin: 22px 0 0; }
+.vr-question, .vr-likert-prompt { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+.vr-option {
+  display: flex; align-items: center; gap: 12px; min-height: 44px; box-sizing: border-box;
+  padding: 8px 12px; margin: 6px 0; background: #fff; border: 1px solid #d5d5d5; border-radius: 6px;
+  cursor: pointer; font-size: 16px;
+}
+.vr-option input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: #2a7de1; }
+.vr-option.vr-checked { border-color: #2a7de1; background: #eaf3fe; }
+.vr-locked .vr-option { opacity: .45; cursor: not-allowed; }
+
+fieldset.vr-likert { border: 0; padding: 0; min-width: 0; }
+legend.vr-likert-prompt { padding: 0; }
+.vr-likert-head { display: none; }
+.vr-likert-row { margin: 16px 0 0; }
+.vr-likert-statement { font-weight: 600; font-size: 16px; margin-bottom: 4px; }
+
+.vr-next-row { display: flex; justify-content: flex-end; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+.vr-hint { color: #666; font-size: 14px; }
+.vr-next { min-width: 130px; }
+
+@media (min-width: 640px) {
+  .vr-likert-head, .vr-likert-row {
+    display: grid; align-items: center; column-gap: 4px;
+    grid-template-columns: minmax(150px, 2.4fr) repeat(var(--vr-n), minmax(0, 1fr));
+  }
+  .vr-likert-head { font-size: 12px; line-height: 1.25; color: #555; text-align: center; padding-bottom: 6px; border-bottom: 1px solid #ddd; }
+  .vr-likert-row { margin: 0; padding: 6px 0; border-bottom: 1px solid #eee; }
+  .vr-likert-statement { font-weight: normal; font-size: 15px; margin: 0; padding-right: 10px; }
+  .vr-likert-row .vr-option { justify-content: center; margin: 0; padding: 4px 0; border: 0; background: transparent; }
+  .vr-likert-row .vr-option.vr-checked { background: transparent; }
+  .vr-likert-row .vr-option-text {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+}
+
+/* ---- Video ranking trial (js/plugin-video-ranking.js) ------------------------------
+   Phone first: videos stacked (played one after another), boards stacked.
+   From 640px wide: videos in a row (played together), boards side by side. */
+.rk-wrap { width: 1000px; max-width: 100%; margin: 0 auto; padding-bottom: 24px; text-align: left; line-height: 1.4; }
+.rk-videos { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.rk-cell { border: 3px solid transparent; border-radius: 8px; padding: 3px; transition: border-color .15s; }
+.rk-cell.rk-active { border-color: #2a7de1; }
+.rk-cell video {
+  display: block; width: 100%; height: auto; max-height: 60vh; background: #000; border-radius: 4px;
+  pointer-events: none; -webkit-touch-callout: none; user-select: none;
+}
+.rk-label { text-align: center; font-weight: 600; margin-top: 4px; font-size: 16px; }
+
+.rk-board { user-select: none; -webkit-user-select: none; background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin-top: 18px; }
+.rk-board.rk-done { border-color: #9cc3f0; }
+.rk-title { font-size: 18px; font-weight: 600; }
+.rk-prompt { font-size: 15px; color: #333; margin: 2px 0 10px; }
+.rk-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rk-pool, .rk-slots { display: flex; flex-direction: column; gap: 8px; padding: 6px; border-radius: 6px; }
+.rk-pool { justify-content: flex-start; padding-top: 14px; }
+.rk-pool { background: #f4f6f8; }
+.rk-slot {
+  position: relative; height: 60px; box-sizing: border-box; border: 2px dashed #b9c2cc; border-radius: 6px;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.rk-slot-label { position: absolute; left: 8px; top: 2px; font-size: 11px; color: #777; pointer-events: none; }
+.rk-slot.rk-filled { border-style: solid; border-color: #2a7de1; }
+.rk-slot.rk-filled .rk-slot-label { color: #2a7de1; }
+.rk-over { outline: 3px solid #2a7de1; outline-offset: 1px; }
+.rk-chip {
+  box-sizing: border-box; width: 100%; height: 44px; padding: 10px 12px; margin: 0;
+  background: #fff; border: 1px solid #c9c9c9; border-radius: 6px; text-align: center; font-size: 16px;
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.rk-slot .rk-chip { height: 36px; padding: 6px 10px; margin: 14px 6px 4px; background: #eaf3fe; border-color: #2a7de1; }
+.rk-chip.rk-selected { outline: 3px solid #f0a500; }
+.rk-chip.rk-dragging { opacity: .35; }
+.rk-ghost { position: fixed; z-index: 10000; pointer-events: none; transform: translate(-50%, -50%); opacity: .9;
+  box-shadow: 0 4px 14px rgba(0,0,0,.25); margin: 0; }
+.rk-locked .rk-chip, .rk-locked .rk-slot { opacity: .45; cursor: not-allowed; }
+
+@media (min-width: 640px) {
+  .rk-videos { grid-template-columns: repeat(var(--rk-n), minmax(0, 1fr)); }
+  .rk-boards { display: flex; gap: 16px; align-items: flex-start; }
+  .rk-boards .rk-board { flex: 1 1 0; min-width: 0; }
+}
+
+/* ---- Video pair trial (js/plugin-video-pair.js) ------------------------------------
+   Two videos side by side at every width (small on phones), question and answers below. */
+.vp-wrap { width: 1000px; max-width: 100%; margin: 0 auto; padding-bottom: 24px; text-align: left; line-height: 1.4; }
+.vp-videos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vp-cell { border: 3px solid transparent; border-radius: 8px; padding: 3px; transition: border-color .15s; min-width: 0; }
+.vp-cell.rk-active { border-color: #2a7de1; }
+.vp-cell video {
+  display: block; width: 100%; height: auto; max-height: 60vh; background: #000; border-radius: 4px;
+  pointer-events: none; -webkit-touch-callout: none; user-select: none;
+}
+.vp-cell audio { display: none; }
+.vp-side-controls { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 8px; }
+.vp-side-controls .jspsych-btn { width: 100%; max-width: 240px; }
+.vp-check { min-height: 1.3em; font-size: 14px; color: #137333; font-weight: 600; }
+.vp-wrap .jspsych-btn { font-size: 16px; min-height: 44px; padding: 8px 14px; }
+.vp-wrap .jspsych-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ---- Side-by-side trial (js/plugin-pairwise-video.js; not used by the current studies) ---- */
 .pv-wrap { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .pv-question { font-size: 20px; max-width: 900px; }
 .pv-videos { position: relative; display: flex; gap: 24px; justify-content: center; }
@@ -19,11 +147,11 @@ body { background: #f4f4f4; }
 .pv-choices { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .pv-choice:disabled { opacity: .4; cursor: not-allowed; }
 
-/* Fullscreen guard */
+/* Fullscreen guard (only for studies with require_fullscreen: true) */
 #fs-overlay {
   display: none; position: fixed; inset: 0; z-index: 9999;
   background: rgba(255,255,255,.97); align-items: center; justify-content: center;
   font-size: 20px; text-align: center;
 }
 
-.block-msg { max-width: 640px; margin: 15vh auto; font: 18px/1.5 system-ui, sans-serif; text-align: center; }
+.block-msg { max-width: 640px; margin: 15vh auto; padding: 0 16px; font: 18px/1.5 system-ui, sans-serif; text-align: center; }
