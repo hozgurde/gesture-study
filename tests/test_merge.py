@@ -61,10 +61,10 @@ class MergeTests(unittest.TestCase):
     def test_pair_preferred_and_target_side(self):
         c1 = common("study3a", "p1", "s1", 0)
         c2 = common("study3a", "p2", "s2", 1)
-        write(self.dir, "a.csv", [dict(c1, task="video_pair", pair="k_1", left_role="target", right_role="other",
+        write(self.dir, "a.csv", [dict(c1, task="video_pair", pair="k_1", category="1", category_name="unguided", left_role="target", right_role="other",
                                        left_video="u/kyle_1_A.mp4", right_video="u/kyle_2_B.mp4", left_audio="", right_audio="",
                                        answer="0", preferred="target", plays_left="1", plays_right="1")])
-        write(self.dir, "b.csv", [dict(c2, task="video_pair", pair="k_1", left_role="other", right_role="target",
+        write(self.dir, "b.csv", [dict(c2, task="video_pair", pair="k_1", category="1", category_name="unguided", left_role="other", right_role="target",
                                        left_video="u/kyle_2_B.mp4", right_video="u/kyle_1_A.mp4", left_audio="", right_audio="",
                                        answer="2", preferred="target", plays_left="2", plays_right="1")])
         rows = {r["prolific_pid"]: r for r in merge.merge_folder(self.dir)[0]["study3a"]["rows"]}
@@ -74,6 +74,7 @@ class MergeTests(unittest.TestCase):
             self.assertEqual(r["target_video"], "u/kyle_1_A.mp4")
             self.assertEqual(r["other_video"], "u/kyle_2_B.mp4")
             self.assertEqual(r["preferred"], "target")
+            self.assertEqual((r["category"], r["category_name"]), ("1", "unguided"))
         self.assertEqual(rows["p2"]["plays_target"], "1")
         self.assertEqual(rows["p2"]["plays_other"], "2")
 

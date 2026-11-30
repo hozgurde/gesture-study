@@ -446,12 +446,21 @@
     return out;
   }
 
-  // Pair i (config order) on list k shows its sides in order lists[(i + k) mod L],
-  // where 1 = target and 2 = other.
+  // Pairs may belong to a category ({ category: 1, category_name: "unguided" }). Pair number i
+  // (counting from 0 inside its category, in config order) on list k shows its sides in order
+  // lists[(i + k) mod L], where 1 = target and 2 = other. Counting inside the category keeps
+  // left/right balanced within each category.
+  const pairCategory = (p) => (p.category_name !== undefined ? String(p.category_name) : p.category !== undefined ? String(p.category) : "");
   function buildPairPlan(study, listIndex, shuffle) {
     const L = study.lists.length;
     if (!study.lists[listIndex]) throw new Error(`list ${listIndex} does not exist (the study has ${L} lists)`);
-    const entries = (study.pairs || []).map((p, i) => ({ p, i }));
+    const counters = new Map();
+    const entries = (study.pairs || []).map((p) => {
+      const c = pairCategory(p);
+      const i = counters.get(c) || 0;
+      counters.set(c, i + 1);
+      return { p, i };
+    });
     const items = (study.order || "fixed") === "fixed" ? entries : shuffle(entries);
     const main = items.map(({ p, i }, pos) => {
       const rotation = (i + listIndex) % L;
@@ -463,6 +472,8 @@
       });
       return {
         pair: p.id,
+        category: p.category !== undefined ? p.category : "",
+        category_name: p.category_name !== undefined ? p.category_name : "",
         rotation,
         left: side(roles[0]),
         right: side(roles[1]),
@@ -502,8 +513,16 @@
     if (study.order !== undefined && !["fixed", "shuffle_all"].includes(study.order)) err(`"order" must be "fixed" or "shuffle_all" for video_pair`);
     if (!Array.isArray(study.pairs) || study.pairs.length === 0) { err(`"pairs" must be a non-empty list`); return; }
     const ids = new Set();
+    const codeOf = new Map();
     study.pairs.forEach((p, i) => {
       const name = p && isText(p.id) ? p.id : `#${i + 1}`;
+      if (p && p.category !== undefined && !Number.isInteger(p.category)) err(`pair ${name}: "category" must be a whole number`);
+      if (p && p.category_name !== undefined && !isText(p.category_name)) err(`pair ${name}: "category_name" must be text`);
+      if (p && p.category_name !== undefined && p.category !== undefined) {
+        const prev = codeOf.get(p.category_name);
+        if (prev !== undefined && prev !== p.category) err(`category "${p.category_name}" has two different codes (${prev} and ${p.category})`);
+        codeOf.set(p.category_name, p.category);
+      }
       if (!p || !isText(p.id) || !NAME_RE.test(p.id)) err(`pair ${i + 1}: "id" must use only letters, digits, _ or -`);
       else if (ids.has(p.id)) err(`pair id "${p.id}" is used twice`);
       else ids.add(p.id);
@@ -513,8 +532,14 @@
         if (s && s.audio !== undefined && !isText(s.audio)) err(`pair ${name}: "${role}.audio" must be a file name`);
       }
     });
-    if (listsOk && study.pairs.length % study.lists.length !== 0) {
-      warn(`${study.pairs.length} pairs is not a multiple of ${study.lists.length}, so a participant won't have the target on each side equally often`);
+    if (listsOk) {
+      const perCat = new Map();
+      study.pairs.forEach((p) => { if (p) perCat.set(pairCategory(p), (perCat.get(pairCategory(p)) || 0) + 1); });
+      for (const [c, n] of perCat) {
+        if (n % study.lists.length !== 0) {
+          warn(`${c ? `category ${c}: ` : ""}${n} pairs is not a multiple of ${study.lists.length}, so a participant won't have the target on each side equally often`);
+        }
+      }
     }
   }
 

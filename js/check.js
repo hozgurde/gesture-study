@@ -135,16 +135,18 @@
     const rows = plans[0].main.map((t) => {
       const target = t.left.role === "target" ? t.left : t.right;
       const other = t.left.role === "other" ? t.left : t.right;
-      return `<tr><td>${esc(t.pair)}</td><td>${sideText(target)}</td><td>${sideText(other)}</td>
+      return `<tr><td>${esc(t.pair)}</td><td>${t.category_name ? `${esc(t.category)} (${esc(t.category_name)})` : ""}</td><td>${sideText(target)}</td><td>${sideText(other)}</td>
         ${lookup.map((m) => `<td>${m.get(t.pair).left.role === "target" ? "left" : "right"}</td>`).join("")}</tr>`;
     });
     add(`<h2>Pairs and where the target is</h2>
       <p class="note">${study.playback === "together" ? "Only the target's sound is played; the other video is muted." : "Each video is played with its own sound (or the listed sound file)."}</p>
-      <div class="scroll"><table><tr><th>Pair</th><th>Target</th><th>Other</th>
+      <div class="scroll"><table><tr><th>Pair</th><th>Category</th><th>Target</th><th>Other</th>
         ${study.lists.map((_, i) => `<th>Target side, list ${i}</th>`).join("")}</tr>${rows.join("")}</table></div>`);
 
+    const cats = [...new Set(plans[0].main.map((t) => t.category_name || ""))];
+    const sideCount = (ts) => `${ts.filter((t) => t.left.role === "target").length} left / ${ts.filter((t) => t.right.role === "target").length} right`;
     const perList = plans.map((p, li) => `<tr><td>List ${li}</td><td>${p.main.length}</td>
-      <td>${p.main.filter((t) => t.left.role === "target").length} left / ${p.main.filter((t) => t.right.role === "target").length} right</td></tr>`);
+      <td>${cats.map((c) => `${c ? `${esc(c)}: ` : ""}${sideCount(p.main.filter((t) => (t.category_name || "") === c))}`).join("<br>")}</td></tr>`);
     add(`<table><tr><th>List</th><th>Pairs</th><th>Target side, per participant</th></tr>${perList.join("")}</table>`);
     const uneven = plans[0].main.filter((t) => {
       const lefts = lookup.filter((m) => m.get(t.pair).left.role === "target").length;

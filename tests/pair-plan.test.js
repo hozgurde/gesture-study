@@ -19,6 +19,10 @@ const B = loadStudy("study3b_separate.js");
 const identity = (a) => a.slice();
 const reverse = (a) => a.slice().reverse();
 const file = (url) => (url ? url.split("/").pop() : null);
+const SETTINGS = ["kieks_7", "lawrence_4", "lawrence_6", "nidal_3", "nidal_5",
+                  "scott_4", "solomon_3", "sophie_3", "wayne_4", "wayne_5"];
+const CATS = { unguided: 1, side16: 2 };
+const sidesOf = (t) => ({ target: t.left.role === "target" ? t.left : t.right, other: t.left.role === "other" ? t.left : t.right });
 
 test("3a and 3b have no errors", () => {
   for (const s of [A, B]) {
@@ -28,14 +32,28 @@ test("3a and 3b have no errors", () => {
   }
 });
 
-test("each participant: 30 trials, target on the left in exactly 15", () => {
+test("20 trials: every setting once per category, with category codes 1 = unguided, 2 = side16", () => {
+  for (const s of [A, B]) {
+    const plan = StudyPlan.buildPlan(s, 0, identity);
+    assert.equal(plan.practice.length, 0);
+    assert.equal(plan.main.length, 20);
+    for (const [name, code] of Object.entries(CATS)) {
+      const ts = plan.main.filter((t) => t.category_name === name);
+      assert.equal(ts.length, 10, name);
+      assert.ok(ts.every((t) => t.category === code), name);
+      assert.deepEqual(ts.map((t) => t.pair).sort(), SETTINGS.map((x) => `${name}_${x}`).sort());
+    }
+  }
+});
+
+test("each participant: target on the left in 5 of 10 trials of each category", () => {
   for (const s of [A, B]) {
     s.lists.forEach((_, li) => {
-      const plan = StudyPlan.buildPlan(s, li, identity);
-      assert.equal(plan.practice.length, 0);
-      assert.equal(plan.main.length, 30);
-      assert.equal(plan.main.filter((t) => t.left.role === "target").length, 15);
-      for (const t of plan.main) assert.notEqual(t.left.role, t.right.role);
+      const plan = StudyPlan.buildPlan(s, li, reverse);
+      for (const name of Object.keys(CATS)) {
+        const ts = plan.main.filter((t) => t.category_name === name);
+        assert.equal(ts.filter((t) => t.left.role === "target").length, 5, `${s.id} list ${li} ${name}`);
+      }
     });
   }
 });
@@ -44,60 +62,56 @@ test("across the 2 lists, every pair is shown both ways round", () => {
   for (const s of [A, B]) {
     const sides = new Map();
     s.lists.forEach((_, li) => {
-      for (const t of StudyPlan.buildPlan(s, li, identity).main) {
-        sides.set(t.pair, (sides.get(t.pair) || []).concat(t.left.role));
-      }
+      for (const t of StudyPlan.buildPlan(s, li, identity).main) sides.set(t.pair, (sides.get(t.pair) || []).concat(t.left.role));
     });
-    assert.equal(sides.size, 30);
+    assert.equal(sides.size, 20);
     for (const [pair, roles] of sides) assert.deepEqual(roles.slice().sort(), ["other", "target"], pair);
   }
 });
 
-test("pair i on list k: target left when (i + k) is even", () => {
-  const l0 = StudyPlan.buildPlan(A, 0, identity).main;
-  const l1 = StudyPlan.buildPlan(A, 1, identity).main;
-  assert.equal(l0[0].left.role, "target");
-  assert.equal(l0[1].left.role, "other");
-  assert.equal(l1[0].left.role, "other");
-  assert.equal(l1[1].left.role, "target");
-});
-
-test("3a test files: target kyle_x_A, other kyle_(x+1)_B with no audio file; 30 -> 1", () => {
+test("3a: target <setting>_<cat>, other = next setting, same category, muted (no audio file); wraps", () => {
   const byPair = new Map(StudyPlan.buildPlan(A, 0, identity).main.map((t) => [t.pair, t]));
-  const sides = (t) => ({ target: t.left.role === "target" ? t.left : t.right, other: t.left.role === "other" ? t.left : t.right });
-  const t1 = sides(byPair.get("k_1"));
-  assert.equal(file(t1.target.video), "kyle_1_A.mp4");
-  assert.equal(file(t1.other.video), "kyle_2_B.mp4");
-  assert.equal(t1.other.audio, null);
-  const t30 = sides(byPair.get("k_30"));
-  assert.equal(file(t30.other.video), "kyle_1_B.mp4");
+  SETTINGS.forEach((x, i) => {
+    const next = SETTINGS[(i + 1) % SETTINGS.length];
+    for (const cat of Object.keys(CATS)) {
+      const { target, other } = sidesOf(byPair.get(`${cat}_${x}`));
+      assert.equal(file(target.video), `${x}_${cat}.mp4`);
+      assert.equal(file(other.video), `${next}_${cat}.mp4`);
+      assert.equal(target.audio, null);
+      assert.equal(other.audio, null);
+    }
+  });
+  assert.equal(file(sidesOf(byPair.get("side16_wayne_5")).other.video), "kieks_7_side16.mp4");
+  assert.ok(A.video_base_url.endsWith("/compare/"));
 });
 
-test("3b test files: same video both sides, other audio = kyle_(x+1)_A; 30 -> 1", () => {
+test("3b: same video both sides; other sound = next setting, same category; wraps", () => {
   const byPair = new Map(StudyPlan.buildPlan(B, 1, identity).main.map((t) => [t.pair, t]));
-  for (const [x, next] of [[1, 2], [17, 18], [30, 1]]) {
-    const t = byPair.get(`k_${x}`);
-    const target = t.left.role === "target" ? t.left : t.right;
-    const other = t.left.role === "other" ? t.left : t.right;
-    assert.equal(file(target.video), `kyle_${x}_A.mp4`);
-    assert.equal(target.audio, null);
-    assert.equal(file(other.video), `kyle_${x}_A.mp4`);
-    assert.equal(file(other.audio), `kyle_${next}_A.mp4`);
-  }
+  SETTINGS.forEach((x, i) => {
+    const next = SETTINGS[(i + 1) % SETTINGS.length];
+    for (const cat of Object.keys(CATS)) {
+      const { target, other } = sidesOf(byPair.get(`${cat}_${x}`));
+      assert.equal(file(target.video), `${x}_${cat}.mp4`);
+      assert.equal(target.audio, null);
+      assert.equal(file(other.video), `${x}_${cat}.mp4`);
+      assert.equal(file(other.audio), `${next}_${cat}.mp4`);
+    }
+  });
+  assert.equal(file(sidesOf(byPair.get("unguided_wayne_5")).other.audio), "kieks_7_unguided.mp4");
 });
 
 test("shuffling changes the order but not the sides", () => {
   const plain = StudyPlan.buildPlan(B, 0, identity).main;
   const shuffled = StudyPlan.buildPlan(B, 0, reverse).main;
   assert.deepEqual(shuffled.map((t) => t.pair), plain.map((t) => t.pair).reverse());
-  assert.deepEqual(shuffled.map((t) => t.position), Array.from({ length: 30 }, (_, i) => i + 1));
+  assert.deepEqual(shuffled.map((t) => t.position), Array.from({ length: 20 }, (_, i) => i + 1));
   const side = new Map(plain.map((t) => [t.pair, t.left.role]));
   for (const t of shuffled) assert.equal(t.left.role, side.get(t.pair));
 });
 
-test("allVideos lists each file once (3a: 60 videos; 3b: 30 videos, audio files already among them)", () => {
-  assert.equal(StudyPlan.allVideos(A).length, 60);
-  assert.equal(StudyPlan.allVideos(B).length, 30);
+test("allVideos lists each file once (20 files: 10 settings x 2 categories)", () => {
+  assert.equal(StudyPlan.allVideos(A).length, 20);
+  assert.equal(StudyPlan.allVideos(B).length, 20);
 });
 
 test("validation catches broken pair configs", () => {
@@ -109,7 +123,15 @@ test("validation catches broken pair configs", () => {
   assert.match(broken((s) => { s.playback = "both"; }), /"playback"/);
   assert.match(broken((s) => { s.answers = ["left", "right"]; }), /3 answers/);
   assert.match(broken((s) => { s.lists = [[1, 1]]; }), /list 0/);
-  assert.match(broken((s) => { delete s.pairs[3].other.video; }), /k_4: "other.video" is missing/);
-  assert.match(broken((s) => { s.pairs[5].id = "k_1"; }), /used twice/);
+  assert.match(broken((s) => { delete s.pairs[3].other.video; }), /unguided_nidal_3: "other.video" is missing/);
+  assert.match(broken((s) => { s.pairs[5].id = "unguided_kieks_7"; }), /used twice/);
   assert.match(broken((s) => { s.order = "shuffle_within_block"; }), /"order"/);
+  assert.match(broken((s) => { s.pairs[12].category = 1; }), /two different codes/);
+  assert.match(broken((s) => { s.pairs[0].category = "1"; }), /whole number/);
+});
+
+test("odd number of pairs in a category gives a balance warning", () => {
+  const s = copy(A);
+  s.pairs = s.pairs.filter((p) => p.id !== "side16_wayne_5");
+  assert.match(StudyPlan.validateStudy(s).warnings.join("\n"), /category side16: 9 pairs/);
 });

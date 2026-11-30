@@ -81,7 +81,7 @@ registerStudy({
     instructions: [
       `<h2>Instructions</h2>
        <p>You will see <b>20 sets</b> of <b>3 videos</b> of an animated characters talking and gesturing. All those clips share the same speech, only the motions differ.</p>
-       <p>Please <b>turn your sound on</b>. Headphones work best.</p>`,
+       <p>Please <b>turn your sound on</b>.</p>`,
       `<h2>How it works</h2>
        <p>Press <b>Play</b> and watch the videos to the end. On a mobile they play one after another.
           You can watch them again afterwards.</p>

@@ -98,13 +98,15 @@ const TYPES = {
       debug_label: DEBUG
         ? [t.left, t.right].map((s, i) => `${i ? "right" : "left"}: ${s.role} ${escapeHtml(s.video.split("/").pop())}` +
             (s.audio ? ` + sound of ${escapeHtml(s.audio.split("/").pop())}` : "")).join(" · ") +
-          ` · list ${ctx.listIndex}`
+          ` · ${t.category_name ? `category ${t.category} (${escapeHtml(t.category_name)}) · ` : ""}list ${ctx.listIndex}`
         : null,
       meta: {
         task: "video_pair",
         is_practice: false,
         position: t.position,
         pair: t.pair,
+        category: t.category,
+        category_name: t.category_name,
         rotation: t.rotation,
       },
     }),

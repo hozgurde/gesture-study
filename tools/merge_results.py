@@ -85,6 +85,8 @@ def merge_pair(rows):
         row.update({
             "position": r.get("position", ""),
             "pair": r.get("pair", ""),
+            "category": r.get("category", ""),
+            "category_name": r.get("category_name", ""),
             "playback": r.get("playback", ""),
             "target_side": t,
             "preferred": r.get("preferred", ""),
@@ -192,9 +194,13 @@ def summarize(name, st):
                     by[r["version"]].append(int(r[rc]))
             print(f"  mean {rc} (1 = best): " + ", ".join(f"{v} {sum(x) / len(x):.2f}" for v, x in sorted(by.items())))
     elif st["type"] == "video_pair":
-        c = Counter(r["preferred"] for r in rows)
-        n = sum(c.values()) or 1
-        print("  preferred: " + ", ".join(f"{k} {v} ({v / n:.0%})" for k, v in sorted(c.items())))
+        by_cat = defaultdict(list)
+        for r in rows:
+            by_cat[r.get("category_name") or r.get("category") or "all"].append(r["preferred"])
+        for cat, prefs in sorted(by_cat.items()):
+            c = Counter(prefs)
+            n = sum(c.values()) or 1
+            print(f"  preferred ({cat}): " + ", ".join(f"{k} {v} ({v / n:.0%})" for k, v in sorted(c.items())))
 
 
 def main(argv=None):

@@ -3,19 +3,29 @@
  * own Play button and only one can play at a time; the answers unlock once both have been
  * watched to the end. Participants say which character's motion matches the speech better.
  *
- * Test stimuli: target = kyle_x_A with its own sound; other = the same kyle_x_A video, muted,
- * with the sound of kyle_(x+1)_A (30 -> 1). The other audio is cut when the video ends.
- * Replace "pairs" with the real files for the actual study.
+ * Stimuli: the 10 settings of Study 2, in two categories: unguided (code 1) and side16 (code 2).
+ *   target = <setting>_<category>.mp4 with its own sound
+ *   other  = the same <setting>_<category>.mp4 video, muted, with the sound of
+ *            <next setting>_<category>.mp4 (cut when the video ends)
+ * "Next" follows SETTINGS below and wraps around (wayne_5 -> kieks_7). 10 x 2 = 20 trials.
+ * Every saved row has category (1/2) and category_name.
  *
  * Run it with ?study=study3b_separate, or set ACTIVE_STUDY in js/config.js.
  */
+const SETTINGS_3B = ["kieks_7", "lawrence_4", "lawrence_6", "nidal_3", "nidal_5",
+                     "scott_4", "solomon_3", "sophie_3", "wayne_4", "wayne_5"];
+const CATEGORIES_3B = [{ name: "unguided", code: 1 }, { name: "side16", code: 2 }];
 const PAIRS_3B = [];
-for (let x = 1; x <= 30; x++) {
-  const next = (x % 30) + 1;
-  PAIRS_3B.push({
-    id: `k_${x}`,
-    target: { video: `kyle_${x}_A.mp4` },                              // its own sound
-    other: { video: `kyle_${x}_A.mp4`, audio: `kyle_${next}_A.mp4` },  // same motion, other sound
+for (const cat of CATEGORIES_3B) {
+  SETTINGS_3B.forEach((s, i) => {
+    const next = SETTINGS_3B[(i + 1) % SETTINGS_3B.length];
+    PAIRS_3B.push({
+      id: `${cat.name}_${s}`,
+      category: cat.code,
+      category_name: cat.name,
+      target: { video: `${s}_${cat.name}.mp4` },                                    // its own sound
+      other: { video: `${s}_${cat.name}.mp4`, audio: `${next}_${cat.name}.mp4` },   // other sound
+    });
   });
 }
 
@@ -23,7 +33,7 @@ registerStudy({
   // ---- Identity ------------------------------------------------------------------
   id: "study3b_separate",     // must match this file's name
   type: "video_pair",
-  version: "pair-b-0.1",      // saved on every data row; bump it whenever you change anything
+  version: "pair-b-0.2",      // saved on every data row; bump it whenever you change anything
 
   // ---- Saving data and Prolific ----------------------------------------------------
   // Create a NEW DataPipe experiment for this study with "Number of conditions" = 2.
@@ -38,13 +48,14 @@ registerStudy({
   playback: "separate",
 
   // ---- Videos ------------------------------------------------------------------------
-  video_base_url: "https://pub-a6a8ec460eda40c099c355d82f39e3c8.r2.dev/kyle/",
+  video_base_url: "https://pub-a6a8ec460eda40c099c355d82f39e3c8.r2.dev/compare/",
   // One entry per trial: { id, target: { video, audio? }, other: { video, audio? } }.
   // "audio" (optional) = a file whose sound is used instead of the video's own sound.
   pairs: PAIRS_3B,
 
-  // [1, 2] = target on the left, [2, 1] = target on the right; pair i on list k uses
-  // lists[(i + k) mod 2]. DataPipe "Number of conditions" = 2.
+  // [1, 2] = target on the left, [2, 1] = target on the right; pair i (counting from 0 inside
+  // its category) on list k uses lists[(i + k) mod 2], so each participant has the target on the
+  // left in 5 of the 10 trials of each category. DataPipe "Number of conditions" = 2.
   lists: [
     [1, 2],
     [2, 1],
@@ -64,14 +75,14 @@ registerStudy({
     consent: "", // empty = no consent screen
     instructions: [
       `<h2>Instructions</h2>
-       <p>On each screen you will see <b>two videos</b> side by side, each with its own speech.</p>
-       <p>Please <b>turn your sound on</b>. Headphones work best.</p>`,
+       <p>On each screen you will see <b>two characters</b> speaking and gesturing side by side, each with its own speech.</p>
+       <p>Please <b>turn your sound on</b>.</p>`,
       `<h2>How it works</h2>
        <p>Press <b>Play</b> under each video and watch it to the end. Only one video plays at a time.
           You can watch them again afterwards.</p>
-       <p>Then say which character's motion matches its speech better, in rhythm and intonation
+       <p>Then say which character's motion matches the speech better, in rhythm and intonation
           and in meaning, or whether they match equally well.</p>
-       <p>If you switch to another tab or app while a video is playing, it starts over.</p>`,
+       `,
     ],
   },
 });
