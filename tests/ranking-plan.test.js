@@ -21,7 +21,7 @@ const reverse = (a) => a.slice().reverse();
 test("study2_compare has no errors", () => {
   const { errors, warnings } = StudyPlan.validateStudy(S2);
   assert.deepEqual(errors, []);
-  for (const w of warnings) assert.match(w, /placeholder|datapipe_id" is empty/);
+  for (const w of warnings) assert.match(w, /placeholder|datapipe_id" is empty|no consent screen/);
 });
 
 test("20 settings per participant, each with its 3 versions, no practice", () => {

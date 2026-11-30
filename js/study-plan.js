@@ -5,6 +5,8 @@
  *   registerStudy(config)                   called by each studies/<id>.js file
  *   StudyPlan.getStudy(id)                  a registered config
  *   StudyPlan.validateStudy(study, {strict}) -> { errors: [...], warnings: [...] }
+ *   StudyPlan.hasConsent(study)             false when texts.consent is empty or missing:
+ *                                           the study then has no consent screen
  *   StudyPlan.buildPlan(study, listIndex, shuffle) -> { practice: [...], main: [...] }
  *   StudyPlan.slotTable(study)              Map: real utterance -> slot (1..number of conditions)
  *   StudyPlan.videoUrl(study, utterance, condition)   condition = a name from study.conditions
@@ -56,6 +58,8 @@
 
   // ---- small helpers ---------------------------------------------------------
   const isText = (s) => typeof s === "string" && s.trim() !== "";
+  // No consent text ("", only spaces, or no texts.consent at all) = no consent screen.
+  const hasConsent = (study) => isText(study && study.texts ? study.texts.consent : undefined);
   const fill = (pattern, key, value) => pattern.split("{" + key + "}").join(String(value));
 
   const byId = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
@@ -545,7 +549,9 @@
     // saving / Prolific
     if (study.datapipe_id !== undefined && typeof study.datapipe_id !== "string") err(`"datapipe_id" must be text ("" = no DataPipe)`);
     else if (!study.datapipe_id) warn(`"datapipe_id" is empty: data is downloaded on the participant's device instead of being saved to your Drive (fine for testing, not for a real run)`);
-    for (const k of ["prolific_completion_code", "prolific_no_consent_code"]) {
+    const consent = hasConsent(study);
+    // the "no consent" code is only used when someone declines on the consent screen
+    for (const k of consent ? ["prolific_completion_code", "prolific_no_consent_code"] : ["prolific_completion_code"]) {
       if (typeof study[k] !== "string") err(`"${k}" is missing`);
       else if (/REPLACE_ME/.test(study[k])) warn(`"${k}" is still a placeholder (${study[k]})`);
     }
@@ -563,11 +569,13 @@
     if (t !== undefined) {
       if (typeof t !== "object" || t === null) err(`"texts" must be an object`);
       else {
-        if (t.consent !== undefined && !isText(t.consent)) err(`"texts.consent" must be text`);
+        if (t.consent !== undefined && typeof t.consent !== "string") err(`"texts.consent" must be text ("" = no consent screen)`);
         if (t.after_practice !== undefined && !isText(t.after_practice)) err(`"texts.after_practice" must be text`);
         if (t.instructions !== undefined && (!Array.isArray(t.instructions) || !t.instructions.every(isText))) err(`"texts.instructions" must be a list of pages (text)`);
       }
     }
+
+    if (!consent) warn(`no consent screen: "texts.consent" is empty or missing, so participants are not asked for consent`);
 
     // devices
     if (study.require_fullscreen && study.allow_mobile) warn(`"require_fullscreen" can't be enforced on phones (iPhone Safari has no page fullscreen)`);
@@ -579,6 +587,7 @@
     registerStudy,
     getStudy,
     validateStudy,
+    hasConsent,
     buildPlan,
     slotTable,
     videoUrl,

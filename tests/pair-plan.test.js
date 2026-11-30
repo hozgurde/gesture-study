@@ -24,7 +24,7 @@ test("3a and 3b have no errors", () => {
   for (const s of [A, B]) {
     const { errors, warnings } = StudyPlan.validateStudy(s);
     assert.deepEqual(errors, []);
-    for (const w of warnings) assert.match(w, /placeholder|datapipe_id" is empty/);
+    for (const w of warnings) assert.match(w, /placeholder|datapipe_id" is empty|no consent screen/);
   }
 });
 

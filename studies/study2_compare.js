@@ -71,28 +71,22 @@ registerStudy({
     {
       id: "form",
       title: "Form quality",
-      prompt: "Drag the videos into order: best body form (no distortions or broken poses) at the top.",
+      prompt: "Drag the videos into order: best body form (?) at the top.",
     },
   ],
 
   // ---- Texts (HTML allowed) ---------------------------------------------------------
   texts: {
-    consent: `
-      <h2>Consent</h2>
-      <p><i>Replace this text with your IRB-approved consent form.</i></p>
-      <p>In this study you will compare short videos of animated characters speaking.
-         It takes about 20 minutes.</p>`,
+    consent: "", // empty = no consent screen
     instructions: [
       `<h2>Instructions</h2>
-       <p>You will see <b>20 sets</b> of <b>3 videos</b>. The three videos in a set have the
-          same speech; only the body movement is different.</p>
+       <p>You will see <b>20 sets</b> of <b>3 videos</b> of an animated characters talking and gesturing. All those clips share the same speech, only the motions differ.</p>
        <p>Please <b>turn your sound on</b>. Headphones work best.</p>`,
       `<h2>How it works</h2>
-       <p>Press <b>Play</b> and watch the videos to the end. On a phone they play one after another.
+       <p>Press <b>Play</b> and watch the videos to the end. On a mobile they play one after another.
           You can watch them again afterwards.</p>
        <p>Then rank the videos twice: by <b>naturalness</b> and by <b>form quality</b>.
-          Drag each video into a rank (1 = best), or tap a video and then a rank.</p>
-       <p>If you switch to another tab or app while the videos are playing, they start over.</p>`,
+          Drag each video into a rank (1 = best), or tap a video and then a rank.</p>`,
     ],
   },
 });

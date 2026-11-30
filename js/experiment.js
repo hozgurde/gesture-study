@@ -3,7 +3,7 @@
  * it and works out each participant's trials.
  *
  * Flow: load + check the study -> device check -> list number (DataPipe rotation)
- *   -> consent -> instructions -> [fullscreen] -> practice -> real trials
+ *   -> [consent] -> instructions -> [fullscreen] -> practice -> real trials
  *   -> feedback -> save (DataPipe, or download) -> back to Prolific
  *
  * URL options (for testing):
@@ -26,7 +26,6 @@ const PROLIFIC_STUDY_ID = url("STUDY_ID") || "none";
 const SESSION_ID = url("SESSION_ID") || jsPsych.randomization.randomID(10);
 
 const DEFAULT_TEXTS = {
-  consent: `<h2>Consent</h2><p><i>Add your IRB-approved consent text to the study config (texts.consent).</i></p>`,
   instructions: [`<h2>Instructions</h2><p>Watch each video to the end, then answer the questions under it.</p>`],
   after_practice: `<h2>Practice finished</h2><p>The real study starts now.</p>`,
 };
@@ -293,8 +292,8 @@ async function main() {
   };
   const timeline = [];
 
-  // --- Consent ---------------------------------------------------------------------------
-  timeline.push({
+  // --- Consent (skipped when texts.consent is empty or missing) -----------------------------
+  if (StudyPlan.hasConsent(study)) timeline.push({
     type: jsPsychHtmlButtonResponse,
     stimulus: `<div class="text-page">${texts.consent}</div>`,
     choices: ["I agree", "I do not agree"],

@@ -33,7 +33,7 @@ js/study-plan.js             checks study configs and works out each participant
 js/plugin-video-rating.js    trial screen for type video_rating
 js/plugin-video-ranking.js   trial screen for type video_ranking
 js/plugin-video-pair.js      trial screen for type video_pair
-js/experiment.js             study flow: consent → instructions → [practice] → trials → feedback → save → Prolific
+js/experiment.js             study flow: [consent] → instructions → [practice] → trials → feedback → save → Prolific
 js/check.js                  code for check.html
 css/style.css
 tests/*.test.js              tests for the assignment rules (node --test)
@@ -277,7 +277,8 @@ One Prolific study per study config.
   `https://<you>.github.io/gesture-study/?PROLIFIC_PID={{%PROLIFIC_PID%}}&STUDY_ID={{%STUDY_ID%}}&SESSION_ID={{%SESSION_ID%}}`
   (choose "I'll use URL parameters").
 - **Completion**: "redirect"; put the completion code in `prolific_completion_code` and a second
-  "no consent" code in `prolific_no_consent_code` (study config).
+  "no consent" code in `prolific_no_consent_code` (study config). A study with an empty or
+  missing `texts.consent` has no consent screen and doesn't need the "no consent" code.
 - **Devices**: both studies allow phones, tablets and computers (`allow_mobile: true`), so allow all three.
   Study 2 downloads about 40 MB of video per participant; you may want to mention that in the description.
 - **Balance**: recruit in multiples of 3. People who drop out leave their list short; check the
@@ -287,7 +288,7 @@ One Prolific study per study config.
 ## 7. Before launching
 
 - [ ] No TODO text left in the study config (`check.html` lists any).
-- [ ] Consent text (`texts.consent`) replaced with your IRB-approved version; time estimate checked in the pilot.
+- [ ] Consent text (`texts.consent`) replaced with your IRB-approved version (empty or missing = no consent screen); time estimate checked in the pilot.
 - [ ] Prolific codes, `datapipe_id`, `video_base_url` set; DataPipe conditions = 3.
 - [ ] Study 2: the three `sophie_6_side*.mp4` files in R2 renamed to `sophie_3_side*.mp4`.
 - [ ] `check.html` on the GitHub Pages URL: no warnings, every video OK.

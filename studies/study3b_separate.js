@@ -61,11 +61,7 @@ registerStudy({
 
   // ---- Texts (HTML allowed) ---------------------------------------------------------
   texts: {
-    consent: `
-      <h2>Consent</h2>
-      <p><i>Replace this text with your IRB-approved consent form.</i></p>
-      <p>In this study you will compare short videos of animated characters speaking.
-         It takes about 20 minutes.</p>`,
+    consent: "", // empty = no consent screen
     instructions: [
       `<h2>Instructions</h2>
        <p>On each screen you will see <b>two videos</b> side by side, each with its own speech.</p>

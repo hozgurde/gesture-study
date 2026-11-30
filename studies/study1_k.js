@@ -158,22 +158,19 @@ registerStudy({
 
   // ---- Texts (HTML allowed) ---------------------------------------------------------
   texts: {
-    consent: `
-      <h2>Consent</h2>
-      <p><i>Replace this text with your IRB-approved consent form.</i></p>
-      <p>In this study you will watch short videos of an animated character speaking and answer
-         questions about them. It takes about 20 minutes.</p>`,
+    consent: "", // empty = no consent screen
     instructions: [
       `<h2>Instructions</h2>
-       <p>You will watch <b>39 short videos</b> of an animated character speaking.</p>
-       <p>Under each video there is <b>one question</b> about what was said, and
-          <b>two statements</b> to rate from "Strongly disagree" to "Strongly agree".</p>
-       <p>Please <b>turn your sound on</b>. Headphones work best.</p>`,
-      `<h2>How it works</h2>
+       <p>You will watch <b>39 short videos</b> of an animated character talking and gesturing.</p>
+       <p>Under each video there is <b>one question</b> about your understanding of the clip.</p>
+
+      <p> After this, you will be asked to rate how human-like and appropriate you found the animation by rating your agreement to the following statements: </p>
+    <p><i>The character gestures like a real person.</i></p> <p><i>The character's movements fit the speech well.</i></p> 
+    <p>You will rank them using seven-point scales ranging from Strongly Disagree to Strongly Agree. Pick the answer that best matches your impression.</p>
+       <p>Please <b>turn your sound on</b>.</p>`,
+       `<p>The <b>first three clips</b> are training videos to help you get familiar with the task and understand what type of questions you will be asked. Your responses to these three clips will not be used in the analysis. After the training clips, the main study will begin.</p>
        <p>Press <b>Play</b> to start each video. You can answer only after it has played to the end.
-          After that you can watch it again if you like.</p>
-       <p>If you switch to another tab or app while a video is playing, it starts over.</p>
-       <p>The first <b>3 videos are practice</b>, to show you what the study looks like.</p>`,
+          After that you can watch it again if you like.</p>`,
     ],
     after_practice: `
       <h2>Practice finished</h2>

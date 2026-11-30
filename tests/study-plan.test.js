@@ -39,10 +39,10 @@ function filledK1() {
   return s;
 }
 
-test("study1_k loads and has no errors (only TODO / placeholder warnings)", () => {
+test("study1_k loads and has no errors (only TODO / placeholder / no-consent warnings)", () => {
   const { errors, warnings } = StudyPlan.validateStudy(K1);
   assert.deepEqual(errors, []);
-  for (const w of warnings) assert.match(w, /TODO|placeholder/);
+  for (const w of warnings) assert.match(w, /TODO|placeholder|no consent screen/);
 });
 
 test("slot = utterance mod 10, then mod 3 (counted 1-3); el1..el9 cycle 1,2,3", () => {
@@ -170,6 +170,36 @@ test("validation catches broken configs", () => {
   assert.match(broken((s) => { s.blocks[3].items[0].file_conditions = ["M1", "M2"]; }), /utterance el1: "file_conditions"/);
   assert.match(broken((s) => { s.blocks[3].video_file = "{utterance}.mp4"; }), /block choice_el: "video_file"/);
   assert.match(broken((s) => { s.blocks[3].items[0].utterance = "el 1"; }), /whole number or a name/);
+});
+
+test("empty or missing texts.consent = no consent screen, and no 'no consent' code needed", () => {
+  const withConsent = (consent) => {
+    const s = filledK1();
+    if (consent === undefined) delete s.texts.consent;
+    else s.texts.consent = consent;
+    return s;
+  };
+  for (const c of [undefined, "", "   "]) {
+    const s = withConsent(c);
+    assert.equal(StudyPlan.hasConsent(s), false, JSON.stringify(c));
+    delete s.prolific_no_consent_code;
+    const { errors, warnings } = StudyPlan.validateStudy(s);
+    assert.deepEqual(errors, [], JSON.stringify(c));
+    assert.match(warnings.join("\n"), /no consent screen/);
+    assert.doesNotMatch(warnings.join("\n"), /prolific_no_consent_code/);
+  }
+  const noTexts = filledK1();
+  delete noTexts.texts;
+  assert.equal(StudyPlan.hasConsent(noTexts), false);
+
+  // with consent text: the screen is shown and the "no consent" code is required again
+  const s = withConsent("<h2>Consent</h2><p>IRB text</p>");
+  assert.equal(StudyPlan.hasConsent(s), true);
+  assert.doesNotMatch(StudyPlan.validateStudy(s).warnings.join("\n"), /no consent screen/);
+  delete s.prolific_no_consent_code;
+  assert.match(StudyPlan.validateStudy(s).errors.join("\n"), /"prolific_no_consent_code" is missing/);
+
+  assert.match(StudyPlan.validateStudy(withConsent(5)).errors.join("\n"), /"texts.consent" must be text/);
 });
 
 test("unbalanced lists and blocks give warnings", () => {
