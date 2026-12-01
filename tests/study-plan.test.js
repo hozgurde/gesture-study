@@ -27,9 +27,10 @@ const REAL = [...NUM, ...EL];
 const byId = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
 const sorted = (a) => a.slice().sort(byId);
 
-// Study 1 with every TODO replaced, to test "strict" validation.
+// Study 1 with every TODO and placeholder replaced, to test "strict" validation.
 function filledK1() {
   const s = copy(K1);
+  s.prolific_completion_code = "C1TEST00";
   for (const b of s.blocks) {
     for (const it of b.items) {
       if (it.question) it.question = it.question.replace("TODO", "Q");
@@ -147,6 +148,13 @@ test("strict validation (no ?debug=1) refuses TODOs; a filled-in config passes",
   assert.match(strict.errors[0], /TODO for utterance\(s\) 3/);
   assert.deepEqual(StudyPlan.validateStudy(withTodo).errors, []); // debug mode: only a warning
   assert.deepEqual(StudyPlan.validateStudy(filledK1(), { strict: true }).errors, []);
+});
+
+test("a placeholder completion code stops a real run, not a test run", () => {
+  const s = { ...filledK1(), prolific_completion_code: "REPLACE_ME" };
+  assert.match(StudyPlan.validateStudy(s, { strict: true }).errors.join("\n"), /prolific_completion_code.*placeholder/);
+  assert.deepEqual(StudyPlan.validateStudy(s).errors, []); // ?debug=1: only a warning
+  assert.deepEqual(StudyPlan.validateStudy({ ...s, datapipe_id: "" }, { strict: true }).errors, []); // no DataPipe: no redirect
 });
 
 test("validation catches broken configs", () => {

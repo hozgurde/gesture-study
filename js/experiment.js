@@ -19,7 +19,10 @@ const jsPsych = initJsPsych({
   message_progress_bar: "Progress",
 });
 
-const url = (k) => jsPsych.data.getURLVariable(k);
+// Prolific adds PROLIFIC_PID etc. to the study link. The link already has "?study=...", so in
+// case a second "?" is added instead of "&", every "?" is read as "&".
+const URL_VARS = Object.fromEntries(new URLSearchParams(window.location.search.slice(1).replace(/\?/g, "&")));
+const url = (k) => URL_VARS[k];
 const DEBUG = url("debug") === "1";
 const PID = url("PROLIFIC_PID") || "anon";
 const PROLIFIC_STUDY_ID = url("STUDY_ID") || "none";

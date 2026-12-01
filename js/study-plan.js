@@ -578,6 +578,8 @@
     // the "no consent" code is only used when someone declines on the consent screen
     for (const k of consent ? ["prolific_completion_code", "prolific_no_consent_code"] : ["prolific_completion_code"]) {
       if (typeof study[k] !== "string") err(`"${k}" is missing`);
+      // A real run (strict, saving to DataPipe) would send everyone to Prolific with this code.
+      else if (/REPLACE_ME/.test(study[k]) && strict && study.datapipe_id) err(`"${k}" is still a placeholder (${study[k]}): paste the code from the study's completion path on Prolific`);
       else if (/REPLACE_ME/.test(study[k])) warn(`"${k}" is still a placeholder (${study[k]})`);
     }
 
