@@ -19,6 +19,8 @@
  *   left_role, right_role, left_video, left_audio, right_video, right_audio, answer
  *   (0 = left, 1 = equal, 2 = right), answer_label, preferred ("target" | "equal" | "other"),
  *   playback, rt (ms from unlock to Next), trial_duration, plays_left, plays_right,
+ *   replays_left, replays_right (plays of that side after it was first watched to the end),
+ *   replays (together: = replays_left, one press replays both; separate: left + right),
  *   interruptions, video_errors, plus everything in `meta`.
  */
 var jsPsychVideoPair = (function (jspsych) {
@@ -51,6 +53,9 @@ var jsPsychVideoPair = (function (jspsych) {
       trial_duration: { type: PT.INT },
       plays_left: { type: PT.INT },
       plays_right: { type: PT.INT },
+      replays: { type: PT.INT },
+      replays_left: { type: PT.INT },
+      replays_right: { type: PT.INT },
       interruptions: { type: PT.INT },
       video_errors: { type: PT.INT },
     },
@@ -77,6 +82,7 @@ var jsPsychVideoPair = (function (jspsych) {
       let viewed = false; // answers unlocked
       let playing = null; // together: "both"; separate: 0 or 1; null = nothing playing
       const plays = [0, 0];
+      const replays = [0, 0]; // plays of a side after it was first watched to the end
       const watched = [false, false];
       const ended = [false, false];
       const lastTime = [0, 0];
@@ -240,6 +246,7 @@ var jsPsychVideoPair = (function (jspsych) {
           lastTime[0] = lastTime[1] = 0;
           plays[0] += 1;
           plays[1] += 1;
+          if (viewed) { replays[0] += 1; replays[1] += 1; }
           say(viewed ? "Playing again&hellip;" : "Playing&hellip; please watch to the end.");
           updateButtons();
           startMedia(0);
@@ -248,6 +255,7 @@ var jsPsychVideoPair = (function (jspsych) {
           playing = which;
           lastTime[which] = 0;
           plays[which] += 1;
+          if (watched[which]) replays[which] += 1;
           say(`Playing the ${SIDE_NAMES[which]} video&hellip;`);
           updateButtons();
           startMedia(which);
@@ -368,6 +376,9 @@ var jsPsychVideoPair = (function (jspsych) {
           trial_duration: Math.round(now - t0),
           plays_left: plays[0],
           plays_right: plays[1],
+          replays: together ? replays[0] : replays[0] + replays[1],
+          replays_left: replays[0],
+          replays_right: replays[1],
           interruptions,
           video_errors: videoErrors,
         };

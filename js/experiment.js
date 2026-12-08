@@ -27,6 +27,9 @@ const DEBUG = url("debug") === "1";
 const PID = url("PROLIFIC_PID") || "anon";
 const PROLIFIC_STUDY_ID = url("STUDY_ID") || "none";
 const SESSION_ID = url("SESSION_ID") || jsPsych.randomization.randomID(10);
+// Study timing: page load -> save (study_duration_ms). Time per trial is each trial's trial_duration.
+const STUDY_T0 = performance.now();
+const STUDY_START = new Date().toISOString();
 
 const DEFAULT_TEXTS = {
   instructions: [`<h2>Instructions</h2><p>Watch each video to the end, then answer the questions under it.</p>`],
@@ -389,6 +392,8 @@ async function main() {
   const addSummary = () =>
     jsPsych.data.addProperties({
       fullscreen_exits: fullscreenExits,
+      study_start: STUDY_START,
+      study_duration_ms: Math.round(performance.now() - STUDY_T0),
       user_agent: navigator.userAgent,
       screen: `${window.screen.width}x${window.screen.height}`,
     });

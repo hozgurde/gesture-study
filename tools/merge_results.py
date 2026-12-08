@@ -26,7 +26,8 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-COMMON = ["prolific_pid", "session_id", "study_config", "study_version", "list_index", "list", "device"]
+COMMON = ["prolific_pid", "session_id", "study_config", "study_version", "list_index", "list", "device",
+          "study_start", "study_duration_ms"]
 RATING = ["position", "is_practice", "utterance", "block", "condition", "slot", "src", "question", "answers",
           "answer", "answer_label"]
 TIMING = ["rt", "trial_duration", "plays", "replays", "interruptions", "video_errors"]
@@ -98,6 +99,9 @@ def merge_pair(rows):
             "other_audio": r.get(f"{o}_audio", ""),
             "plays_target": r.get(f"plays_{t}", ""),
             "plays_other": r.get(f"plays_{o}", ""),
+            "replays": r.get("replays", ""),
+            "replays_target": r.get(f"replays_{t}", ""),
+            "replays_other": r.get(f"replays_{o}", ""),
         })
         row.update({k: r.get(k, "") for k in ["rt", "trial_duration", "interruptions", "video_errors"]})
         out.append(row)
