@@ -4,6 +4,8 @@ tools/stimuli_manifest.csv
 # Original renders and collected data
 raw_videos/
 results/
+tests/
+
 
 .DS_Store
 __pycache__/
