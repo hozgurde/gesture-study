@@ -3,28 +3,28 @@
  * own Play button and only one can play at a time; the answers unlock once both have been
  * watched to the end. Participants say which character's motion matches the speech better.
  *
- * Stimuli: the 10 settings of Study 2, in two categories: unguided (code 1) and side16 (code 2).
- *   target = <setting>_<category>.mp4 with its own sound
- *   other  = the same <setting>_<category>.mp4 video, muted, with the sound of
- *            <next setting>_<category>.mp4 (cut when the video ends)
- * "Next" follows SETTINGS below and wraps around (wayne_5 -> kieks_7). 10 x 2 = 20 trials.
+ * Stimuli: Kyle clips from Study 1 (10 utterances), in two categories: unguided (code 1) and
+ * A, the guided version (code 2).
+ *   target = kyle_<utterance>_<category>.mp4 with its own sound
+ *   other  = the same video, muted, with the sound of kyle_<next utterance>_<category>.mp4
+ *            (cut when the video ends)
+ * "Next" follows UTTERANCES_3B below and wraps around (29 -> 1). 10 x 2 = 20 trials.
  * Every saved row has category (1/2) and category_name.
  *
  * Run it with ?study=study3b_separate, or set ACTIVE_STUDY in js/config.js.
  */
-const SETTINGS_3B = ["kieks_7", "lawrence_4", "lawrence_6", "nidal_3", "nidal_5",
-                     "scott_4", "solomon_3", "sophie_3", "wayne_4", "wayne_5"];
-const CATEGORIES_3B = [{ name: "unguided", code: 1 }, { name: "side16", code: 2 }];
+const UTTERANCES_3B = [1, 4, 7, 11, 14, 17, 21, 24, 27, 29];
+const CATEGORIES_3B = [{ name: "unguided", code: 1 }, { name: "A", code: 2 }];
 const PAIRS_3B = [];
 for (const cat of CATEGORIES_3B) {
-  SETTINGS_3B.forEach((s, i) => {
-    const next = SETTINGS_3B[(i + 1) % SETTINGS_3B.length];
+  UTTERANCES_3B.forEach((u, i) => {
+    const next = UTTERANCES_3B[(i + 1) % UTTERANCES_3B.length];
     PAIRS_3B.push({
-      id: `${cat.name}_${s}`,
+      id: `${cat.name}_${u}`,
       category: cat.code,
       category_name: cat.name,
-      target: { video: `${s}_${cat.name}.mp4` },                                    // its own sound
-      other: { video: `${s}_${cat.name}.mp4`, audio: `${next}_${cat.name}.mp4` },   // other sound
+      target: { video: `kyle_${u}_${cat.name}.mp4` },                                         // its own sound
+      other: { video: `kyle_${u}_${cat.name}.mp4`, audio: `kyle_${next}_${cat.name}.mp4` },   // other sound
     });
   });
 }
@@ -48,7 +48,7 @@ registerStudy({
   playback: "separate",
 
   // ---- Videos ------------------------------------------------------------------------
-  video_base_url: "https://pub-a6a8ec460eda40c099c355d82f39e3c8.r2.dev/compare/",
+  video_base_url: "https://pub-a6a8ec460eda40c099c355d82f39e3c8.r2.dev/kyle/",
   // One entry per trial: { id, target: { video, audio? }, other: { video, audio? } }.
   // "audio" (optional) = a file whose sound is used instead of the video's own sound.
   pairs: PAIRS_3B,
@@ -61,6 +61,14 @@ registerStudy({
     [2, 1],
   ],
   order: "shuffle_all",
+
+  // ---- Attention checks ----------------------------------------------------------------
+  // "count" extra screens among the real pairs (never in the first "not_in_first" of them).
+  // Each repeats an earlier pair (same sides, not the one just before), and an "Attention check"
+  // box over the videos says which answer to choose (left, equal and right once each, in random
+  // order). The box follows the video played first. Saved with task = "attention_check".
+  // Remove to turn off.
+  attention_checks: { count: 3, not_in_first: 5 },
 
   // ---- Question --------------------------------------------------------------------
   question: "Please indicate which character's motion best matches the speech, both in terms of rhythm and intonation and in terms of meaning.",

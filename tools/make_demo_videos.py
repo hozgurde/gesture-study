@@ -5,7 +5,6 @@ Two modes:
   python tools/make_demo_videos.py
       Side-by-side demo (old pairwise template): raw_videos/<system>__<clip>.mp4,
       3 systems x 4 clips, with the system/clip name printed on each frame.
-      That file-name pattern (system__clip.mp4) is what prepare_stimuli.py expects.
 
   python tools/make_demo_videos.py --pattern "kyle_{utterance}_{condition}.mp4" \
       --ids 1-30 --conditions unguided A B --out raw_videos/demo_k --audio

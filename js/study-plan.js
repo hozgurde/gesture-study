@@ -8,6 +8,8 @@
  *   StudyPlan.hasConsent(study)             false when texts.consent is empty or missing:
  *                                           the study then has no consent screen
  *   StudyPlan.buildPlan(study, listIndex, shuffle) -> { practice: [...], main: [...] }
+ *   StudyPlan.addAttentionChecks(study, plan, shuffle) -> the plan with check screens added
+ *                                           (only when the study has "attention_checks")
  *   StudyPlan.slotTable(study)              Map: real utterance -> slot (1..number of conditions)
  *   StudyPlan.videoUrl(study, utterance, condition)   condition = a name from study.conditions
  *   StudyPlan.allVideos(study)              every video: { utterance, condition, url }
@@ -556,6 +558,111 @@
     return allRatingVideos(study);
   }
 
+  // ---- attention checks ------------------------------------------------------------
+  // study.attention_checks = { count, not_in_first } adds `count` check screens to the real
+  // trials. Each check repeats a real trial shown earlier (same version and left/right order),
+  // never the one just before it, and never one another check already repeated. Checks are
+  // never among the first `not_in_first` real trials: the real trials after those are split into
+  // `count` equal parts, and one check goes at a random spot in each part.
+  // Each check asks for a different answer ("target"), chosen at random from:
+  //   video_rating   a scale point for every statement ({ likert: 1-based }), never the middle
+  //                  of an odd scale ("Neither agree nor disagree")
+  //   video_ranking  an order of the videos for every ranking ({ order: [positions, best first] }),
+  //                  never Video 1, 2, 3, ...
+  //   video_pair     an answer ({ answer: 0 left, 1 equal, 2 right })
+  // Positions are renumbered so "position" is the number shown on screen, checks included.
+  const range = (lo, hi) => Array.from({ length: Math.max(0, hi - lo) }, (_, i) => lo + i);
+
+  function permutations(items) {
+    if (items.length <= 1) return [items.slice()];
+    const out = [];
+    items.forEach((x, i) => {
+      for (const rest of permutations(items.filter((_, j) => j !== i))) out.push([x, ...rest]);
+    });
+    return out;
+  }
+
+  function checkTargets(study) {
+    if (study.type === "video_ranking") {
+      const n = study.groups[0].versions.length;
+      return permutations(range(0, n))
+        .filter((p) => p.some((v, i) => v !== i))
+        .map((order) => ({ order }));
+    }
+    if (study.type === "video_pair") return study.answers.map((_, answer) => ({ answer }));
+    const L = study.likert.scale.length;
+    const middle = L % 2 === 1 ? (L + 1) / 2 : null;
+    return range(1, L + 1).filter((v) => v !== middle).map((likert) => ({ likert }));
+  }
+
+  function addAttentionChecks(study, plan, shuffle) {
+    const cfg = study.attention_checks;
+    if (!cfg) return plan;
+    const real = plan.main;
+    const n = real.length;
+    const count = cfg.count;
+    const skip = cfg.not_in_first;
+    const pick = (arr) => shuffle(arr.slice())[0];
+
+    // before[k]: index (0-based) of the real trial that check k is shown just before
+    const before = range(0, count).map((k) =>
+      pick(range(skip + Math.floor(((n - skip) * k) / count), skip + Math.floor(((n - skip) * (k + 1)) / count)))
+    );
+    const options = shuffle(checkTargets(study));
+    const used = new Set();
+    const checks = before.map((b, k) => {
+      const repeat = pick(range(0, b - 1).filter((i) => !used.has(i))); // not b - 1: the one just before
+      used.add(repeat);
+      return { before: b, repeat, target: options[k % options.length] };
+    });
+
+    // Screen numbers: real trial i is preceded by i real trials and the checks placed before it.
+    const realPos = real.map((_, i) => i + 1 + checks.filter((c) => c.before <= i).length);
+    const main = [];
+    let next = 0;
+    real.forEach((t, i) => {
+      while (next < checks.length && checks[next].before === i) {
+        const c = checks[next];
+        main.push({
+          ...real[c.repeat],
+          position: c.before + next + 1,
+          check: { index: next + 1, repeat_of: realPos[c.repeat], target: c.target },
+        });
+        next += 1;
+      }
+      main.push({ ...t, position: realPos[i] });
+    });
+    return { ...plan, main };
+  }
+
+  function validateChecks(study, errors, warnings) {
+    const ac = study.attention_checks;
+    if (ac === undefined) return;
+    if (!ac || typeof ac !== "object") {
+      errors.push(`"attention_checks" must look like { count: 3, not_in_first: 5 }`);
+      return;
+    }
+    const countOk = Number.isInteger(ac.count) && ac.count >= 1;
+    const skipOk = Number.isInteger(ac.not_in_first) && ac.not_in_first >= 2;
+    if (!countOk) errors.push(`"attention_checks.count" must be a whole number, at least 1`);
+    if (!skipOk) errors.push(`"attention_checks.not_in_first" must be a whole number, at least 2 (a check repeats an earlier trial, never the one just before)`);
+    if (!countOk || !skipOk) return;
+    let n;
+    let targets;
+    try {
+      n = buildPlan(study, 0, (a) => a.slice()).main.length;
+      targets = checkTargets(study).length;
+    } catch (e) {
+      return; // the rest of the config is broken; those errors are reported already
+    }
+    if (n - ac.not_in_first < ac.count) {
+      errors.push(`"attention_checks": after the first ${ac.not_in_first} of the ${n} real trials, ${Math.max(0, n - ac.not_in_first)} are left: fewer than ${ac.count} checks`);
+    }
+    if (targets < ac.count) {
+      warnings.push(`"attention_checks": only ${targets} different answers can be asked for, so ${ac.count} checks repeat some of them`);
+    }
+  }
+
   // ---- validation ---------------------------------------------------------------
   function validateStudy(study, options) {
     const strict = !!(options && options.strict);
@@ -590,6 +697,7 @@
     if (study.type === "video_ranking") validateRanking(study, errors, warnings, strict);
     else if (study.type === "video_rating") validateRating(study, errors, warnings, strict);
     else if (study.type === "video_pair") validatePair(study, errors, warnings, strict);
+    if (TYPES.includes(study.type) && errors.length === 0) validateChecks(study, errors, warnings);
 
     // texts (optional; the study page has defaults)
     const t = study.texts;
@@ -616,6 +724,7 @@
     validateStudy,
     hasConsent,
     buildPlan,
+    addAttentionChecks,
     slotTable,
     videoUrl,
     allVideos,

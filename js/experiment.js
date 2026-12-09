@@ -39,10 +39,17 @@ const DEFAULT_TEXTS = {
 // ---- Trial types --------------------------------------------------------------------
 // One entry per kind of trial screen. A new kind adds an entry here (and its plugin);
 // studies that use the existing kinds don't change.
+// attention(study, target) -> { text, expected }: the instruction shown over the video on an
+// attention check screen, and the expected answer coded as in that type's data.
+const both = (n, things) => (n === 1 ? `the ${things.replace(/s$/, "")}` : n === 2 ? `BOTH ${things}` : `ALL ${things}`);
 const TYPES = {
   video_rating: {
     preloadTrials: 10, // trials whose videos are downloaded per loading screen
     plan: (study, listIndex) => StudyPlan.buildPlan(study, listIndex, jsPsych.randomization.shuffle),
+    attention: (study, target) => ({
+      text: `Please select "${study.likert.scale[target.likert - 1]}" for ${both(study.likert.statements.length, "statements")} below.`,
+      expected: target.likert,
+    }),
     videos: (t) => [t.src],
     trial: (study, t, ctx) => ({
       type: jsPsychVideoRating,
@@ -69,6 +76,11 @@ const TYPES = {
   video_ranking: {
     preloadTrials: 4, // 3 videos (~0.7 MB each) per trial
     plan: (study, listIndex) => StudyPlan.buildPlan(study, listIndex, jsPsych.randomization.shuffle),
+    attention: (study, target) => ({
+      text: `Rank the videos in this order in ${both(study.rankings.length, "rankings")}: ` +
+        target.order.map((p, r) => `Rank ${r + 1} Video ${p + 1}`).join(", ") + ".",
+      expected: target.order, // positions, best first (the plugin saves them as version names)
+    }),
     videos: (t) => t.srcs,
     trial: (study, t, ctx) => ({
       type: jsPsychVideoRanking,
@@ -92,6 +104,10 @@ const TYPES = {
   video_pair: {
     preloadTrials: 6, // 2-3 files (~0.2-0.7 MB each) per trial
     plan: (study, listIndex) => StudyPlan.buildPlan(study, listIndex, jsPsych.randomization.shuffle),
+    attention: (study, target) => ({
+      text: `Please choose "${study.answers[target.answer]}".`,
+      expected: target.answer,
+    }),
     videos: (t) => [...new Set([t.left.video, t.left.audio, t.right.video, t.right.audio].filter(Boolean))],
     trial: (study, t, ctx) => ({
       type: jsPsychVideoPair,
@@ -276,8 +292,9 @@ async function main() {
   }
   const list = study.lists[listIndex];
   const type = TYPES[study.type];
-  const plan = type.plan(study, listIndex);
-  const ctx = { listIndex, list, nPractice: plan.practice.length, nMain: plan.main.length };
+  // With "attention_checks", check screens are added among the real trials (plan.main).
+  const plan = StudyPlan.addAttentionChecks(study, type.plan(study, listIndex), jsPsych.randomization.shuffle);
+  const ctx ={ listIndex, list, nPractice: plan.practice.length, nMain: plan.main.length };
 
   jsPsych.data.addProperties({
     prolific_pid: PID,
@@ -346,7 +363,20 @@ async function main() {
     continue_after_error: true, // the trial then loads the video itself, and says so if that fails too
     data: { task: "preload" },
   });
-  const trialNode = (t) => ({ ...type.trial(study, t, ctx), on_finish: countProgress });
+  const trialNode = (t) => {
+    const node = { ...type.trial(study, t, ctx), on_finish: countProgress };
+    if (!t.check) return node;
+    // Attention check: a repeat of an earlier trial, with an instruction over the video that
+    // appears at a random point between 25% and 75% of the first video played.
+    const a = type.attention(study, t.check.target);
+    return {
+      ...node,
+      attention_text: `<div class="att-title">Attention check</div><div class="att-text">${a.text}</div>`,
+      attention_expected: a.expected,
+      attention_at: 0.25 + 0.5 * Math.random(),
+      meta: { ...node.meta, task: "attention_check", check_index: t.check.index, repeat_of: t.check.repeat_of },
+    };
+  };
 
   if (plan.practice.length) {
     timeline.push(preload(plan.practice));
@@ -360,7 +390,7 @@ async function main() {
   }
   for (let i = 0; i < plan.main.length; i += type.preloadTrials) {
     const chunk = plan.main.slice(i, i + type.preloadTrials);
-    timeline.push(preload(chunk));
+    timeline.push(preload(chunk.filter((t) => !t.check))); // a check repeats videos already loaded
     chunk.forEach((t) => timeline.push(trialNode(t)));
   }
 

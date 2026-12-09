@@ -11,12 +11,16 @@
  *     pauses or skips ahead), the videos go back to the start and have to be watched again.
  *   - Each ranking has a pool of videos and numbered slots (1 = best). Drag a video into a
  *     slot, or tap a video and then a slot. "Next" unlocks when every slot is filled.
+ *   - Attention check (attention_text set): the text appears over the videos when the first
+ *     video reaches attention_at of its length (at the latest when it ends) and stays until Next.
  *
  * Data per trial
  *   video1..videoN (the version at each position), <id>_rank1..N (the version at each rank),
  *   <id>_ranking (versions best to worst), playback ("together" or "one_by_one"),
  *   rt (ms from unlock to Next), trial_duration, plays, replays, interruptions,
  *   video_errors, srcs, plus everything in `meta`.
+ *   Attention checks also: attention_expected (versions, best first, that every ranking must
+ *   have), attention_passed, attention_at.
  */
 var jsPsychVideoRanking = (function (jspsych) {
   "use strict";
@@ -41,6 +45,12 @@ var jsPsychVideoRanking = (function (jspsych) {
       allow_replay: { type: PT.BOOL, default: true },
       next_label: { type: PT.STRING, default: "Next" },
       debug_label: { type: PT.HTML_STRING, default: null },
+      /** Attention check: HTML shown over the videos (null = not a check). */
+      attention_text: { type: PT.HTML_STRING, default: null },
+      /** Positions (0 = first video), best first, that every ranking must have to pass. */
+      attention_expected: { type: PT.INT, array: true, default: null },
+      /** When the text appears, as a fraction of the first video's length. */
+      attention_at: { type: PT.FLOAT, default: 0.5 },
       meta: { type: PT.OBJECT, default: {} },
     },
     data: {
@@ -52,6 +62,9 @@ var jsPsychVideoRanking = (function (jspsych) {
       interruptions: { type: PT.INT },
       video_errors: { type: PT.INT },
       srcs: { type: PT.STRING, array: true },
+      attention_expected: { type: PT.STRING, array: true },
+      attention_passed: { type: PT.BOOL },
+      attention_at: { type: PT.FLOAT },
     },
   };
 
@@ -104,6 +117,7 @@ var jsPsychVideoRanking = (function (jspsych) {
               </div>`
               )
               .join("")}
+            ${trial.attention_text ? `<div class="att-overlay" id="rk-attention"><div class="att-box">${trial.attention_text}</div></div>` : ""}
           </div>
           <div class="vr-controls">
             <button type="button" class="jspsych-btn vr-play" id="rk-play">&#9654; Play</button>
@@ -150,6 +164,8 @@ var jsPsychVideoRanking = (function (jspsych) {
       const status = $("#rk-status");
       const hint = $("#rk-hint");
       const nextBtn = $("#rk-next");
+      const att = $("#rk-attention"); // null unless this is an attention check
+      const showAttention = () => { if (att) att.classList.add("att-show"); };
       window.scrollTo(0, 0);
 
       videos.forEach((v, i) => {
@@ -242,6 +258,7 @@ var jsPsychVideoRanking = (function (jspsych) {
 
       const doneViewing = () => {
         playing = false;
+        showAttention(); // in case the first video's length wasn't known while it played
         highlight(null);
         if (!viewed) {
           viewed = true;
@@ -257,6 +274,7 @@ var jsPsychVideoRanking = (function (jspsych) {
         v.addEventListener("ended", () => {
           if (!playing) return;
           ended[i] = true;
+          if (i === 0) showAttention();
           if (mode === "together") {
             if (ended.every(Boolean)) doneViewing();
           } else if (i < n - 1) {
@@ -270,6 +288,8 @@ var jsPsychVideoRanking = (function (jspsych) {
         });
         v.addEventListener("timeupdate", () => {
           if (playing && v.currentTime > lastTime[i]) lastTime[i] = v.currentTime;
+          // the first video plays first in both modes: the attention text follows it
+          if (i === 0 && playing && v.duration > 0 && v.currentTime >= trial.attention_at * v.duration) showAttention();
         });
         v.addEventListener("seeking", () => {
           if (playing && !viewed && v.currentTime > lastTime[i] + 1.5) interrupt();
@@ -452,6 +472,12 @@ var jsPsychVideoRanking = (function (jspsych) {
           order.forEach((ver, r) => { data[`${bd.id}_rank${r + 1}`] = ver; });
           data[`${bd.id}_ranking`] = order;
         });
+        if (trial.attention_text) {
+          const want = trial.attention_expected;
+          data.attention_expected = want.map((p) => trial.versions[p]);
+          data.attention_passed = boards.every((bd) => bd.slots.every((v, r) => v === want[r]));
+          data.attention_at = Math.round(trial.attention_at * 100) / 100;
+        }
         display_element.innerHTML = "";
         this.jsPsych.finishTrial(data);
       });

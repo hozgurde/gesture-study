@@ -62,6 +62,13 @@ registerStudy({
   //   "fixed"                exactly as listed below
   order: "shuffle_all",
 
+  // ---- Attention checks ----------------------------------------------------------------
+  // "count" extra screens among the real trials (never in the first "not_in_first" of them).
+  // Each repeats an earlier real clip (not the one just before), and an "Attention check" box
+  // over the video says which scale point to pick for both statements (a different one each
+  // time, never the middle one). Saved with task = "attention_check". Remove to turn off.
+  attention_checks: { count: 3, not_in_first: 5 },
+
   // ---- Rating statements (the same under every video) --------------------------------
   // Saved as likert_<id>, coded 1 (first label) to 7 (last label).
   likert: {

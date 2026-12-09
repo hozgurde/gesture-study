@@ -60,6 +60,13 @@ registerStudy({
   // "shuffle_within_block" (dw group first, then side, each shuffled), or "fixed".
   order: "shuffle_all",
 
+  // ---- Attention checks ----------------------------------------------------------------
+  // "count" extra screens among the real sets (never in the first "not_in_first" of them).
+  // Each repeats an earlier set (same left-to-right order, not the one just before), and an
+  // "Attention check" box over the videos gives the order to use in both rankings (a different
+  // one each time, never Video 1, 2, 3). Saved with task = "attention_check". Remove to turn off.
+  attention_checks: { count: 3, not_in_first: 5 },
+
   // ---- Rankings (rank 1 = best) -----------------------------------------------------
   // Saved as <id>_rank1, <id>_rank2, <id>_rank3 (the version at each rank).
   rankings: [

@@ -130,22 +130,26 @@ legend.vr-likert-prompt { padding: 0; }
 .vp-wrap .jspsych-btn { font-size: 16px; min-height: 44px; padding: 8px 14px; }
 .vp-wrap .jspsych-btn:disabled { opacity: .45; cursor: not-allowed; }
 
-/* ---- Side-by-side trial (js/plugin-pairwise-video.js; not used by the current studies) ---- */
-.pv-wrap { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.pv-question { font-size: 20px; max-width: 900px; }
-.pv-videos { position: relative; display: flex; gap: 24px; justify-content: center; }
-.pv-cell { padding: 6px; border: 4px solid transparent; border-radius: 8px; transition: border-color .15s; }
-.pv-cell.pv-active { border-color: #2a7de1; }
-.pv-cell video { display: block; background: #000; border-radius: 4px; pointer-events: none; }
-.pv-label { margin-top: 6px; color: #555; font-size: 15px; }
-.pv-attention {
-  position: absolute; inset: 0; align-items: center; justify-content: center;
-  background: rgba(0,0,0,.55); color: #fff; font-size: 26px; font-weight: 600;
-  border-radius: 8px; pointer-events: none; padding: 20px; text-align: center;
+/* ---- Attention check (all three trial screens) ---------------------------------------
+   The instruction covers the video(s), which keep playing dimmed behind it. Hidden until the
+   plugin adds .att-show; then it stays until Next. */
+.vr-video-box, .rk-videos, .vp-videos { position: relative; }
+.att-overlay {
+  display: none; position: absolute; inset: 0; z-index: 5; align-items: center; justify-content: center;
+  padding: 10px; background: rgba(0, 0, 0, .55); border-radius: 8px; pointer-events: none;
 }
-.pv-status { min-height: 24px; color: #333; }
-.pv-choices { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
-.pv-choice:disabled { opacity: .4; cursor: not-allowed; }
+.att-overlay.att-show { display: flex; }
+.att-box {
+  max-width: 560px; box-sizing: border-box; padding: 14px 20px; background: #fff; color: #111;
+  border-radius: 8px; text-align: center; box-shadow: 0 4px 18px rgba(0, 0, 0, .35);
+}
+.att-title { font-size: 14px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #b00020; margin-bottom: 6px; }
+.att-text { font-size: 20px; line-height: 1.35; }
+@media (max-width: 639px) {
+  .att-box { padding: 8px 12px; }
+  .att-title { font-size: 12px; margin-bottom: 2px; }
+  .att-text { font-size: 15px; }
+}
 
 /* Fullscreen guard (only for studies with require_fullscreen: true) */
 #fs-overlay {

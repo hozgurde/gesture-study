@@ -67,6 +67,13 @@ registerStudy({
   ],
   order: "shuffle_all",       // or "fixed"
 
+  // ---- Attention checks ----------------------------------------------------------------
+  // "count" extra screens among the real pairs (never in the first "not_in_first" of them).
+  // Each repeats an earlier pair (same sides, not the one just before), and an "Attention check"
+  // box over the videos says which answer to choose (left, equal and right once each, in random
+  // order). Saved with task = "attention_check". Remove to turn off.
+  attention_checks: { count: 3, not_in_first: 5 },
+
   // ---- Question --------------------------------------------------------------------
   question: "Please indicate which character's motion best matches the speech, both in terms of rhythm and intonation and in terms of meaning.",
   answers: [

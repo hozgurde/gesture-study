@@ -16,9 +16,12 @@ Each participant in the export gets one verdict:
   no data              no data file. Don't approve yet: check your Prolific messages first,
                        because if the upload failed, the study asked them to send you the file.
   incomplete           a data file with fewer real trials than a full run
+  failed checks        a complete data file, but 2 or more failed attention checks (Prolific
+                       allows rejecting from 2 failed checks on, in studies of 5 minutes or more)
   not awaiting review  Prolific already lists them as approved, returned, ... (nothing to do)
 
-Writes <export>_check.csv (one row per participant, with the time each one spent) and
+Writes <export>_check.csv (one row per participant, with the time each one spent and their
+attention checks) and
 <export>_approve.txt (the IDs to approve, one per line), next to the export. Also lists the
 data files whose participant is not in the export (test runs, returned participants, ...).
 """
@@ -31,6 +34,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 TRIAL_TASKS = {"video_rating", "video_ranking", "video_pair"}
+CHECK_TASK = "attention_check"  # not a real trial: counted separately
+FAILED_CHECKS_LIMIT = 2         # this many failed checks or more -> verdict "failed checks"
 PROLIFIC_ID = re.compile(r"\b[0-9a-fA-F]{24}\b")
 
 
@@ -105,10 +110,13 @@ def read_data(folder, study=None):
         if first(rows, "debug") == "true":
             continue
         elapsed = [x for x in (num(r.get("time_elapsed")) for r in rows) if x is not None]
+        checks = [r for r in rows if r.get("task") == CHECK_TASK]
         found.append((first(rows, "study_config"), first(rows, "prolific_pid"), {
             "file": path.name,
             "trials": sum(1 for r in rows if r.get("task") in TRIAL_TASKS and r.get("is_practice") != "true"),
             "minutes": round(max(elapsed) / 60000, 1) if elapsed else "",
+            "checks": len(checks),
+            "failed": sum(1 for r in checks if r.get("attention_passed") != "true"),
         }))
     configs = Counter(cfg for cfg, _, _ in found)
     by_pid = defaultdict(list)
@@ -138,6 +146,8 @@ def check(subs, by_pid, full):
             verdict = "no data"
         elif full is not None and best["trials"] < full:
             verdict = "incomplete"
+        elif best["failed"] >= FAILED_CHECKS_LIMIT:
+            verdict = "failed checks"
         else:
             verdict = "approve"
         out.append({
@@ -148,6 +158,8 @@ def check(subs, by_pid, full):
             "prolific_time_taken": sub["time_taken"],
             "data_files": len(files),
             "real_trials": best["trials"] if best else "",
+            "attention_checks": best["checks"] if best else "",
+            "attention_failed": best["failed"] if best else "",
             "minutes_in_study": best["minutes"] if best else "",
             "file": best["file"] if best else "",
         })
@@ -179,12 +191,14 @@ def main(argv=None):
           (f", a full run has {full} real trials" + ("" if args.trials is not None else " (most common count; set with --trials)")
            if full is not None else ""))
     verdicts = Counter(r["verdict"] for r in rows)
-    for v in ["approve", "no data", "incomplete", "not awaiting review"]:
+    for v in ["approve", "no data", "incomplete", "failed checks", "not awaiting review"]:
         if verdicts[v]:
             print(f"  {v}: {verdicts[v]}")
     for r in rows:
-        if r["verdict"] in ("no data", "incomplete"):
-            extra = f" ({r['real_trials']} trials, {r['file']})" if r["verdict"] == "incomplete" else ""
+        if r["verdict"] in ("no data", "incomplete", "failed checks"):
+            extra = (f" ({r['real_trials']} trials, {r['file']})" if r["verdict"] == "incomplete"
+                     else f" ({r['attention_failed']} of {r['attention_checks']} checks failed, {r['file']})"
+                     if r["verdict"] == "failed checks" else "")
             print(f"    {r['verdict']}: {r['participant_id']}{extra}")
     if verdicts["no data"]:
         print("  -> before rejecting 'no data': check your Prolific messages for a data file they sent you.")

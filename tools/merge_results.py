@@ -16,6 +16,9 @@ left-to-right order, ...):
   video_pair    (Study 3)   one row per trial: pair, target_side, preferred (target/equal/other),
                             target/other files, answer, ...
 
+Every row also gets attention_failed: how many of that participant's attention checks they
+failed (empty when their file has no checks). Attention check screens themselves are not rows.
+
 Skipped (and reported): debug runs, the same session uploaded twice, and with --version, other
 versions. Prints a short summary per study.
 """
@@ -124,7 +127,7 @@ def merge_folder(folder, out_dir=None, include_debug=False, version=None):
     folder = Path(folder)
     out_dir = Path(out_dir) if out_dir else folder / "merged"
     studies = defaultdict(lambda: {"type": None, "rows": [], "report": Counter(), "lists": Counter(),
-                                   "versions": Counter(), "seen": set()})
+                                   "versions": Counter(), "seen": set(), "failed": Counter()})
     unreadable = []
     for path in sorted(folder.rglob("*.csv")):
         if out_dir in path.parents:
@@ -153,7 +156,11 @@ def merge_folder(folder, out_dir=None, include_debug=False, version=None):
             continue
         st["seen"].add(key)
         merged = MERGERS[kind](rows)
+        checks = [r for r in rows if r.get("task") == "attention_check"]
+        failed = sum(1 for r in checks if r.get("attention_passed") != "true") if checks else ""
+        st["failed"][failed] += 1
         for r in merged:
+            r["attention_failed"] = failed
             r["source_file"] = path.name
         st["rows"].extend(merged)
         st["report"]["files used"] += 1
@@ -181,6 +188,10 @@ def summarize(name, st):
         print(f"  {k}: {v}")
     if st["lists"]:
         print("  participants per list: " + ", ".join(f"list {k}: {v}" for k, v in sorted(st["lists"].items())))
+    if any(k != "" for k in st["failed"]):
+        print("  participants by attention checks failed: " +
+              ", ".join(f"{k} failed: {v}" for k, v in sorted((k, v) for k, v in st["failed"].items() if k != "")) +
+              (f" (no checks in {st['failed']['']} files)" if st["failed"][""] else ""))
     if len(st["versions"]) > 1:
         print("  WARNING: several study versions mixed: " + ", ".join(f"{k} ({v})" for k, v in st["versions"].items())
               + "  (use --version to keep one)")

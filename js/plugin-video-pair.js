@@ -15,6 +15,10 @@
  * first viewing (tab/app switch, window loses focus, the browser pauses or skips ahead) sends
  * that video back to the start; replay is allowed afterwards.
  *
+ * Attention check (attention_text set): the text appears over both videos when the first video
+ * played ("together": the left one) reaches attention_at of its length (at the latest when it
+ * ends) and stays until Next.
+ *
  * Data per trial
  *   left_role, right_role, left_video, left_audio, right_video, right_audio, answer
  *   (0 = left, 1 = equal, 2 = right), answer_label, preferred ("target" | "equal" | "other"),
@@ -22,6 +26,8 @@
  *   replays_left, replays_right (plays of that side after it was first watched to the end),
  *   replays (together: = replays_left, one press replays both; separate: left + right),
  *   interruptions, video_errors, plus everything in `meta`.
+ *   Attention checks also: attention_expected (the answer, coded like "answer"),
+ *   attention_passed, attention_at.
  */
 var jsPsychVideoPair = (function (jspsych) {
   "use strict";
@@ -43,6 +49,12 @@ var jsPsychVideoPair = (function (jspsych) {
       allow_replay: { type: PT.BOOL, default: true },
       next_label: { type: PT.STRING, default: "Next" },
       debug_label: { type: PT.HTML_STRING, default: null },
+      /** Attention check: HTML shown over the videos (null = not a check). */
+      attention_text: { type: PT.HTML_STRING, default: null },
+      /** The answer (0 = left, 1 = equal, 2 = right) needed to pass. */
+      attention_expected: { type: PT.INT, default: null },
+      /** When the text appears, as a fraction of the first played video's length. */
+      attention_at: { type: PT.FLOAT, default: 0.5 },
       meta: { type: PT.OBJECT, default: {} },
     },
     data: {
@@ -58,6 +70,9 @@ var jsPsychVideoPair = (function (jspsych) {
       replays_right: { type: PT.INT },
       interruptions: { type: PT.INT },
       video_errors: { type: PT.INT },
+      attention_expected: { type: PT.INT },
+      attention_passed: { type: PT.BOOL },
+      attention_at: { type: PT.FLOAT },
     },
   };
 
@@ -108,6 +123,7 @@ var jsPsychVideoPair = (function (jspsych) {
               </div>`
               )
               .join("")}
+            ${trial.attention_text ? `<div class="att-overlay" id="vp-attention"><div class="att-box">${trial.attention_text}</div></div>` : ""}
           </div>
           ${together ? `<div class="vr-controls"><button type="button" class="jspsych-btn vr-play" id="vp-play-both">&#9654; Play both videos</button></div>` : ""}
           <div class="vr-status" id="vp-status" aria-live="polite">
@@ -145,6 +161,9 @@ var jsPsychVideoPair = (function (jspsych) {
       const playBoth = $("#vp-play-both");
       const playBtns = [0, 1].map((i) => $(`#vp-play-${i}`));
       const checks = [0, 1].map((i) => $(`#vp-check-${i}`));
+      const att = $("#vp-attention"); // null unless this is an attention check
+      const showAttention = () => { if (att) att.classList.add("att-show"); };
+      let attSide = together ? 0 : null; // the video the attention text follows: the first one played
       window.scrollTo(0, 0);
 
       // Sources: preloaded copy if there is one, else the URL itself (retried once on error).
@@ -231,6 +250,7 @@ var jsPsychVideoPair = (function (jspsych) {
       const unlockIfReady = () => {
         const ready = together ? ended[0] && ended[1] : watched[0] && watched[1];
         if (ready && !viewed) {
+          showAttention(); // at the latest when the answers unlock
           viewed = true;
           unlockTime = performance.now();
           inputs.forEach((x) => (x.disabled = false));
@@ -253,6 +273,7 @@ var jsPsychVideoPair = (function (jspsych) {
           startMedia(1);
         } else {
           playing = which;
+          if (attSide === null) attSide = which;
           lastTime[which] = 0;
           plays[which] += 1;
           if (watched[which]) replays[which] += 1;
@@ -278,6 +299,7 @@ var jsPsychVideoPair = (function (jspsych) {
         v.addEventListener("ended", () => {
           if (!isPlayingSide(i)) return;
           if (audios[i]) { audios[i].pause(); } // the swapped audio stops with its video
+          if (i === attSide) showAttention();
           if (together) {
             ended[i] = true;
             if (ended[0] && ended[1]) {
@@ -300,6 +322,7 @@ var jsPsychVideoPair = (function (jspsych) {
         });
         v.addEventListener("timeupdate", () => {
           if (isPlayingSide(i) && v.currentTime > lastTime[i]) lastTime[i] = v.currentTime;
+          if (i === attSide && isPlayingSide(i) && v.duration > 0 && v.currentTime >= trial.attention_at * v.duration) showAttention();
         });
         v.addEventListener("seeking", () => {
           const first = together ? !viewed : !watched[i];
@@ -382,6 +405,11 @@ var jsPsychVideoPair = (function (jspsych) {
           interruptions,
           video_errors: videoErrors,
         };
+        if (trial.attention_text) {
+          data.attention_expected = trial.attention_expected;
+          data.attention_passed = answer === trial.attention_expected;
+          data.attention_at = Math.round(trial.attention_at * 100) / 100;
+        }
         display_element.innerHTML = "";
         this.jsPsych.finishTrial(data);
       });

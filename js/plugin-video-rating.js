@@ -10,11 +10,15 @@
  *     browser pauses or skips ahead in the video), the video goes back to the start and has
  *     to be watched again.
  *   - "Next" unlocks once the question and every statement have an answer.
+ *   - Attention check (attention_text set): the text appears over the video when the video
+ *     reaches attention_at of its length (at the latest when it ends) and stays until Next.
  *
  * Data per trial
  *   answer (0-based index into answers), answer_label, likert_<id> (1 = first scale label),
  *   rt (ms from the answers unlocking to Next), trial_duration (ms), plays, replays,
  *   interruptions, video_errors, src, question, answers, plus everything in `meta`.
+ *   Attention checks also: attention_expected (the scale value every statement must get),
+ *   attention_passed, attention_at.
  */
 var jsPsychVideoRating = (function (jspsych) {
   "use strict";
@@ -39,6 +43,12 @@ var jsPsychVideoRating = (function (jspsych) {
       next_label: { type: PT.STRING, default: "Next" },
       /** Shown above the video when set (debug mode). */
       debug_label: { type: PT.HTML_STRING, default: null },
+      /** Attention check: HTML shown over the video (null = not a check). */
+      attention_text: { type: PT.HTML_STRING, default: null },
+      /** Scale value (1 = first label) every statement must get to pass. */
+      attention_expected: { type: PT.INT, default: null },
+      /** When the text appears, as a fraction of the video's length. */
+      attention_at: { type: PT.FLOAT, default: 0.5 },
       /** Extra values copied into the trial data. */
       meta: { type: PT.OBJECT, default: {} },
     },
@@ -54,6 +64,9 @@ var jsPsychVideoRating = (function (jspsych) {
       src: { type: PT.STRING },
       question: { type: PT.HTML_STRING },
       answers: { type: PT.STRING, array: true },
+      attention_expected: { type: PT.INT },
+      attention_passed: { type: PT.BOOL },
+      attention_at: { type: PT.FLOAT },
     },
   };
 
@@ -92,6 +105,7 @@ var jsPsychVideoRating = (function (jspsych) {
             <video id="vr-video" playsinline webkit-playsinline preload="auto"
                    disablepictureinpicture disableremoteplayback
                    controlslist="nodownload nofullscreen noplaybackrate noremoteplayback"></video>
+            ${trial.attention_text ? `<div class="att-overlay" id="vr-attention"><div class="att-box">${trial.attention_text}</div></div>` : ""}
           </div>
           <div class="vr-controls">
             <button type="button" class="jspsych-btn vr-play" id="vr-play">&#9654; Play</button>
@@ -134,6 +148,8 @@ var jsPsychVideoRating = (function (jspsych) {
       const status = $("#vr-status");
       const hint = $("#vr-hint");
       const nextBtn = $("#vr-next");
+      const att = $("#vr-attention"); // null unless this is an attention check
+      const showAttention = () => { if (att) att.classList.add("att-show"); };
       const inputs = [...display_element.querySelectorAll('input[type="radio"]')];
       const likertNames = L.statements.map((s) => "vr-likert-" + s.id);
 
@@ -236,6 +252,7 @@ var jsPsychVideoRating = (function (jspsych) {
       video.addEventListener("ended", () => {
         if (!playing) return;
         playing = false;
+        showAttention(); // in case the video's length wasn't known while it played
         if (!viewed) {
           viewed = true;
           unlockTime = performance.now();
@@ -249,6 +266,7 @@ var jsPsychVideoRating = (function (jspsych) {
 
       video.addEventListener("timeupdate", () => {
         if (playing && video.currentTime > lastTime) lastTime = video.currentTime;
+        if (playing && video.duration > 0 && video.currentTime >= trial.attention_at * video.duration) showAttention();
       });
       // Our own seeks go back to 0. A jump forward (e.g. from a phone's lock-screen
       // controls) would skip part of the video.
@@ -325,6 +343,11 @@ var jsPsychVideoRating = (function (jspsych) {
           video_errors: videoErrors,
         };
         for (const s of L.statements) data["likert_" + s.id] = checked("vr-likert-" + s.id);
+        if (trial.attention_text) {
+          data.attention_expected = trial.attention_expected;
+          data.attention_passed = L.statements.every((s) => data["likert_" + s.id] === trial.attention_expected);
+          data.attention_at = Math.round(trial.attention_at * 100) / 100;
+        }
 
         display_element.innerHTML = "";
         this.jsPsych.finishTrial(data);
