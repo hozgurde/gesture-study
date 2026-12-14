@@ -113,15 +113,18 @@
   } else if (study.type === "video_pair") {
     // ---- 3+4 (pair). Summary and which side the target is on -----------------------------
     const L = study.lists.length;
-    const f = (url) => (url ? esc(url.split("/").pop()) : "");
+    const f = (url) => (url ? esc(url.split("/").slice(-2).join("/")) : "");
+    const trialLists = typeof study.lists[0][0] === "string";
     add(`<h2>Settings</h2><table class="kv">
       <tr><th>Config file</th><td><code>studies/${esc(name)}.js</code> (version <code>${esc(study.version)}</code>, type <code>${esc(study.type)}</code>)</td></tr>
       <tr><th>Playback</th><td><code>${esc(study.playback)}</code>: ${study.playback === "together"
         ? "both videos at once, only the target is heard"
         : "a Play button per video, one at a time, each with its own sound"}</td></tr>
       <tr><th>Videos</th><td><code>${esc(study.video_base_url)}</code>${videosOverride ? " <span class='small'>(folder from ?videos=)</span>" : ""}; ${study.pairs.length} pairs</td></tr>
-      <tr><th>Sides (lists)</th><td>${study.lists.map((l, i) => `list ${i}: ${l[0] === 1 ? "target left" : "target right"} first`).join("<br>")}
-        <div class="small">Pair i (counting from 0) on list k uses list (i + k) mod ${L}.</div></td></tr>
+      <tr><th>Sides (lists)</th><td>${trialLists
+        ? `${L} trial lists of ${[...new Set(study.lists.map((l) => l.length))].join(" / ")} pairs each (see below)`
+        : `${study.lists.map((l, i) => `list ${i}: ${l[0] === 1 ? "target left" : "target right"} first`).join("<br>")}
+        <div class="small">Pair i (counting from 0) on list k uses list (i + k) mod ${L}.</div>`}</td></tr>
       <tr><th>Order of pairs</th><td><code>${esc(study.order || "fixed")}</code></td></tr>
       <tr><th>Question</th><td>${study.question}<div class="small">${study.answers.join(" / ")}</div></td></tr>
       <tr><th>DataPipe</th><td>${study.datapipe_id
@@ -132,6 +135,37 @@
     const plans = study.lists.map((_, li) => StudyPlan.buildPlan(study, li, (a) => a.slice()));
     const lookup = plans.map((p) => new Map(p.main.map((t) => [t.pair, t])));
     const sideText = (s) => `${f(s.video)}${s.audio ? ` <span class="small">+ sound of ${f(s.audio)}</span>` : ""}`;
+    if (trialLists) {
+      // per pair: how often it is shown across the lists, and on which side
+      const count = new Map(study.pairs.map((p) => [p.id, { L: 0, R: 0 }]));
+      plans.forEach((p) => p.main.forEach((t) => count.get(t.pair)[t.left.role === "target" ? "L" : "R"]++));
+      const cats = [...new Set(study.pairs.map((p) => p.category_name || ""))];
+      const prows = study.pairs.map((p) => {
+        const c = count.get(p.id);
+        return `<tr><td>${esc(p.id)}</td><td>${p.category_name ? `${esc(p.category)} (${esc(p.category_name)})` : ""}</td>
+          <td>${f(study.video_base_url + p.target.video)}${p.target.audio ? ` <span class="small">+ sound of ${f(study.video_base_url + p.target.audio)}</span>` : ""}</td>
+          <td>${f(study.video_base_url + p.other.video)}${p.other.audio ? ` <span class="small">+ sound of ${f(study.video_base_url + p.other.audio)}</span>` : ""}</td>
+          <td>${c.L + c.R}</td><td>${c.L}</td><td>${c.R}</td></tr>`;
+      });
+      add(`<h2>Pairs, and how often each is shown across the ${L} lists</h2>
+        <div class="scroll"><table><tr><th>Pair</th><th>Category</th><th>Target</th><th>Other</th><th>Lists</th><th>Target left</th><th>Target right</th></tr>${prows.join("")}</table></div>`);
+      const sideCount = (ts) => `${ts.filter((t) => t.left.role === "target").length}L/${ts.filter((t) => t.right.role === "target").length}R`;
+      const perList = plans.map((p, li) => `<tr><td>List ${li}</td><td>${p.main.length}</td>
+        <td>${sideCount(p.main)}</td><td>${cats.map((c) => `${c ? `${esc(c)}: ` : ""}${p.main.filter((t) => (t.category_name || "") === c).length}`).join(", ")}</td>
+        <td class="small">${p.main.map((t) => esc(t.pair)).join(", ")}</td></tr>`);
+      add(`<h2>Each list</h2><div class="scroll"><table><tr><th>List</th><th>Pairs</th><th>Target side</th><th>Pairs per category</th><th>Pairs</th></tr>${perList.join("")}</table></div>`);
+      const catRows = cats.map((c) => {
+        const ps = study.pairs.filter((p) => (p.category_name || "") === c).map((p) => count.get(p.id));
+        const tot = ps.map((x) => x.L + x.R);
+        const diff = Math.max(...ps.map((x) => Math.abs(x.L - x.R)));
+        const ok = Math.min(...tot) === Math.max(...tot) && Math.min(...tot) > 0 && diff === 0;
+        return `<tr><td>${esc(c)}</td><td>${ps.length}</td><td>${Math.min(...tot) === Math.max(...tot) ? Math.min(...tot) : `${Math.min(...tot)} to ${Math.max(...tot)}`}</td>
+          <td>${diff === 0 ? "always equal" : `off by up to ${diff}`}</td><td>${ok ? "✓" : "≈"}</td></tr>`;
+      });
+      add(`<h2>Balance per category, across all ${L} lists</h2>
+        <table><tr><th>Category</th><th>Pairs</th><th>Times each pair is shown</th><th>Target left vs right, per pair</th><th></th></tr>${catRows.join("")}</table>
+        <p class="note">Recruit in multiples of ${L} for this balance. ≈ = as close as the numbers allow (see the study config).</p>`);
+    } else {
     const rows = plans[0].main.map((t) => {
       const target = t.left.role === "target" ? t.left : t.right;
       const other = t.left.role === "other" ? t.left : t.right;
@@ -155,6 +189,7 @@
     add(uneven.length
       ? box("warn", `Pairs not shown on each side equally often across the lists: ${uneven.join(", ")}`)
       : box("ok", `✓ Across the ${L} lists, every pair has the target on each side equally often. Recruit in multiples of ${L}.`));
+    }
   } else {
   // ---- 3. Summary ---------------------------------------------------------------------
   const n = study.conditions.length;
@@ -233,12 +268,13 @@
     <p id="vsummary">Checking 0 of ${vids.length}…</p>
     <div class="scroll"><table id="vtable"><tr><th>Item</th><th>Version</th><th>File</th><th>Result</th><th>Type</th><th>Size</th><th>Length</th></tr>
       ${vids.map((v, i) => `<tr id="v${i}"><td>${v.utterance}</td><td><span class="${condClass(v.condition)}">${esc(v.condition)}</span></td>
-        <td><a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.url.split("/").pop())}</a></td>
+        <td><a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.url.split("/").slice(-2).join("/"))}</a></td>
         <td class="small">waiting…</td><td></td><td></td><td></td></tr>`).join("")}
     </table></div>`);
   add(`<h2>Try it</h2><ul>${study.lists.map((l, i) => {
     const extra = videosOverride ? `&videos=${encodeURIComponent(videosOverride)}` : "";
-    return `<li><a href="index.html?debug=1&study=${encodeURIComponent(name)}&list=${i}${extra}">Run list ${i} (${l.join(",")}) in debug mode</a></li>`;
+    const label = typeof l[0] === "string" ? `${l.length} pairs` : l.join(",");
+    return `<li><a href="index.html?debug=1&study=${encodeURIComponent(name)}&list=${i}${extra}">Run list ${i} (${label}) in debug mode</a></li>`;
   }).join("")}</ul>`);
 
   function probe(url) {

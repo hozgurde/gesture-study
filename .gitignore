@@ -9,3 +9,8 @@ tests/
 
 .DS_Store
 __pycache__/
+.pytest_cache/
+
+# Local Claude Code permissions (machine-specific)
+.claude/settings.local.json
+.claude/

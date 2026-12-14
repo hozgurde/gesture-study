@@ -11,6 +11,8 @@
  *   ?list=1         use list 1 (counting from 0) instead of asking DataPipe (also for top-ups)
  *   ?study=<id>     run studies/<id>.js instead of ACTIVE_STUDY
  *   ?videos=<url>   with debug=1 only: load the videos from another folder, e.g. raw_videos/k_30/
+ *   ?bot=<profile>  a simulated participant does the study (js/sim-bot.js; simulate.html runs
+ *                   many). Only for runs that don't save online: debug=1, or no DataPipe ID.
  */
 
 const jsPsych = initJsPsych({
@@ -284,6 +286,18 @@ async function main() {
   }
 
   const SAVE_ONLINE = !DEBUG && !!study.datapipe_id;
+  // Simulated participant: never for a run that saves to DataPipe.
+  const BOT = url("bot");
+  const IN_FRAME = window.parent !== window;
+  if (BOT) {
+    if (SAVE_ONLINE) return fail(new Error("?bot= only works when the data is not saved online (add debug=1)"));
+    try {
+      await loadScript("js/sim-bot.js");
+      SimBot.start({ profile: BOT, study, jsPsych, speed: Number(url("speed")) || 8, think: Number(url("think")) || 1 });
+    } catch (err) {
+      return fail(err);
+    }
+  }
   let listIndex;
   try {
     listIndex = await getListIndex(study, SAVE_ONLINE);
@@ -306,6 +320,7 @@ async function main() {
     list: list.join(","),
     device: deviceKind(),
     debug: DEBUG,
+    ...(BOT ? { simulated: BOT } : {}),
   });
 
   const texts = { ...DEFAULT_TEXTS, ...(study.texts || {}) };
@@ -462,7 +477,12 @@ async function main() {
       stimulus: `<div class="text-page"><p><b>Test mode:</b> ${DEBUG ? "?debug=1 is set" : "this study has no DataPipe ID"},
         so the data is downloaded as <code>${escapeHtml(filename)}</code>.</p></div>`,
       choices: ["Download data"],
-      on_finish: () => { addSummary(); jsPsych.data.get().localSave("csv", filename); },
+      on_finish: () => {
+        addSummary();
+        // A simulated participant run by simulate.html hands the file to that page instead.
+        if (BOT && IN_FRAME) window.parent.postMessage({ type: "sim-data", filename, csv: jsPsych.data.get().csv() }, window.location.origin);
+        else jsPsych.data.get().localSave("csv", filename);
+      },
     });
   }
 

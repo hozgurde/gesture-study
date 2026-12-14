@@ -448,25 +448,45 @@
     return out;
   }
 
-  // Pairs may belong to a category ({ category: 1, category_name: "unguided" }). Pair number i
-  // (counting from 0 inside its category, in config order) on list k shows its sides in order
-  // lists[(i + k) mod L], where 1 = target and 2 = other. Counting inside the category keeps
-  // left/right balanced within each category.
+  // A video_pair study's "lists" take one of two forms (all lists the same form):
+  //
+  //   Side orders: [1, 2] or [2, 1]. Every participant sees every pair. Pairs may belong to a
+  //   category ({ category: 1, category_name: "unguided" }). Pair number i (counting from 0
+  //   inside its category, in config order) on list k shows its sides in order
+  //   lists[(i + k) mod L], where 1 = target and 2 = other. Counting inside the category keeps
+  //   left/right balanced within each category.
+  //
+  //   Trial lists: the pairs this list's participants see, each written "<pair id>:L" (target
+  //   on the left) or "<pair id>:R" (target on the right), e.g. ["GT_1:L", "LSM_G_3:R", ...].
+  //   Use this when there are too many pairs for one person; the study config builds the
+  //   lists so that pairs and sides are balanced across lists.
   const pairCategory = (p) => (p.category_name !== undefined ? String(p.category_name) : p.category !== undefined ? String(p.category) : "");
+  const TRIAL_RE = /^([A-Za-z0-9_-]+):([LR])$/;
+  const isTrialList = (Lst) => Array.isArray(Lst) && Lst.length > 0 && typeof Lst[0] === "string";
   function buildPairPlan(study, listIndex, shuffle) {
     const L = study.lists.length;
-    if (!study.lists[listIndex]) throw new Error(`list ${listIndex} does not exist (the study has ${L} lists)`);
-    const counters = new Map();
-    const entries = (study.pairs || []).map((p) => {
-      const c = pairCategory(p);
-      const i = counters.get(c) || 0;
-      counters.set(c, i + 1);
-      return { p, i };
-    });
+    const list = study.lists[listIndex];
+    if (!list) throw new Error(`list ${listIndex} does not exist (the study has ${L} lists)`);
+    let entries;
+    if (isTrialList(list)) {
+      const byId = new Map((study.pairs || []).map((p) => [p.id, p]));
+      entries = list.map((s) => {
+        const m = TRIAL_RE.exec(s);
+        if (!m || !byId.has(m[1])) throw new Error(`list ${listIndex}: "${s}" is not "<pair id>:L" or "<pair id>:R" for a pair in "pairs"`);
+        return { p: byId.get(m[1]), rotation: m[2], roles: m[2] === "L" ? ["target", "other"] : ["other", "target"] };
+      });
+    } else {
+      const counters = new Map();
+      entries = (study.pairs || []).map((p) => {
+        const c = pairCategory(p);
+        const i = counters.get(c) || 0;
+        counters.set(c, i + 1);
+        const rotation = (i + listIndex) % L;
+        return { p, rotation, roles: study.lists[rotation].map((r) => PAIR_ROLES[r - 1]) };
+      });
+    }
     const items = (study.order || "fixed") === "fixed" ? entries : shuffle(entries);
-    const main = items.map(({ p, i }, pos) => {
-      const rotation = (i + listIndex) % L;
-      const roles = study.lists[rotation].map((r) => PAIR_ROLES[r - 1]);
+    const main = items.map(({ p, rotation, roles }, pos) => {
       const side = (role) => ({
         role,
         video: pairUrl(study, p[role].video),
@@ -501,8 +521,21 @@
       else warn(m);
     }
     let listsOk = Array.isArray(study.lists) && study.lists.length > 0;
+    const trialLists = listsOk && study.lists.some(isTrialList);
     if (!listsOk) err(`"lists" must be a non-empty list of side orders, e.g. [[1, 2], [2, 1]]`);
-    else {
+    else if (trialLists) {
+      study.lists.forEach((Lst, i) => {
+        if (!isTrialList(Lst)) { listsOk = false; err(`list ${i} must list trials ("<pair id>:L" / "<pair id>:R") like the other lists`); return; }
+        const seen = new Set();
+        for (const s of Lst) {
+          const m = typeof s === "string" && TRIAL_RE.exec(s);
+          if (!m) { listsOk = false; err(`list ${i}: ${JSON.stringify(s)} must be "<pair id>:L" or "<pair id>:R"`); continue; }
+          if (seen.has(m[1])) { listsOk = false; err(`list ${i} has pair "${m[1]}" twice`); }
+          seen.add(m[1]);
+        }
+      });
+      if (listsOk && new Set(study.lists.map((Lst) => Lst.length)).size !== 1) warn(`the lists do not all have the same number of trials`);
+    } else {
       study.lists.forEach((Lst, i) => {
         const ok = Array.isArray(Lst) && Lst.length === 2 && Lst.slice().sort().join() === "1,2";
         if (!ok) { listsOk = false; err(`list ${i} (${JSON.stringify(Lst)}) must be [1, 2] or [2, 1]`); }
@@ -534,7 +567,32 @@
         if (s && s.audio !== undefined && !isText(s.audio)) err(`pair ${name}: "${role}.audio" must be a file name`);
       }
     });
-    if (listsOk) {
+    if (listsOk && trialLists) {
+      // every listed pair exists; every pair shown equally often, half of the time on each side
+      const shown = new Map(study.pairs.filter((p) => p && ids.has(p.id)).map((p) => [p.id, { L: 0, R: 0 }]));
+      study.lists.forEach((Lst, i) => {
+        for (const s of Lst) {
+          const [, id, side] = TRIAL_RE.exec(s);
+          if (!shown.has(id)) { err(`list ${i}: pair "${id}" is not in "pairs"`); continue; }
+          shown.get(id)[side]++;
+        }
+      });
+      const never = [...shown].filter(([, c]) => c.L + c.R === 0).map(([id]) => id);
+      if (never.length) warn(`${never.length} pairs are in no list: ${never.slice(0, 10).join(", ")}${never.length > 10 ? ", …" : ""}`);
+      // within a category, every pair should be shown equally often (categories may differ)
+      const catOf = new Map(study.pairs.filter((p) => p && shown.has(p.id)).map((p) => [p.id, pairCategory(p)]));
+      const range = new Map();
+      for (const [id, c] of shown) {
+        const r = range.get(catOf.get(id)) || [Infinity, -Infinity];
+        range.set(catOf.get(id), [Math.min(r[0], c.L + c.R), Math.max(r[1], c.L + c.R)]);
+      }
+      for (const [cat, [lo, hi]] of range) {
+        if (lo !== hi) warn(`${cat ? `category ${cat}: ` : ""}across the ${study.lists.length} lists, pairs are shown ${lo} to ${hi} times, not all equally often`);
+      }
+      const sided = [...shown].filter(([, c]) => c.L !== c.R).map(([id]) => id);
+      const maxDiff = Math.max(0, ...[...shown.values()].map((c) => Math.abs(c.L - c.R)));
+      if (sided.length) warn(`${sided.length} pairs do not have the target on each side equally often across the lists (off by up to ${maxDiff}): ${sided.slice(0, 10).join(", ")}${sided.length > 10 ? ", …" : ""}`);
+    } else if (listsOk) {
       const perCat = new Map();
       study.pairs.forEach((p) => { if (p) perCat.set(pairCategory(p), (perCat.get(pairCategory(p)) || 0) + 1); });
       for (const [c, n] of perCat) {

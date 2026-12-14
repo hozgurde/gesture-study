@@ -127,7 +127,7 @@ def merge_folder(folder, out_dir=None, include_debug=False, version=None):
     folder = Path(folder)
     out_dir = Path(out_dir) if out_dir else folder / "merged"
     studies = defaultdict(lambda: {"type": None, "rows": [], "report": Counter(), "lists": Counter(),
-                                   "versions": Counter(), "seen": set(), "failed": Counter()})
+                                   "versions": Counter(), "seen": set(), "failed": Counter(), "files": []})
     unreadable = []
     for path in sorted(folder.rglob("*.csv")):
         if out_dir in path.parents:
@@ -144,14 +144,20 @@ def merge_folder(folder, out_dir=None, include_debug=False, version=None):
         st = studies[name]
         st["type"] = st["type"] or kind
         ver = first(rows, "study_version")
+        # every data file, with what happened to it (used by tools/report_results.py)
+        entry = {"path": path, "rows": rows, "status": "used"}
+        st["files"].append(entry)
         if first(rows, "debug") == "true" and not include_debug:
+            entry["status"] = "skipped: debug run"
             st["report"]["skipped: debug run"] += 1
             continue
         if version and ver != version:
+            entry["status"] = f"skipped: version {ver}"
             st["report"][f"skipped: version {ver}"] += 1
             continue
         key = (first(rows, "session_id"), first(rows, "prolific_pid"))
         if key in st["seen"]:
+            entry["status"] = "skipped: same session uploaded twice"
             st["report"]["skipped: same session uploaded twice"] += 1
             continue
         st["seen"].add(key)
