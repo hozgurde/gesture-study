@@ -20,7 +20,9 @@ registerStudy({
   // DataPipe experiment ID (pipe.jspsych.org). In DataPipe, "Number of conditions" must equal
   // the number of lists below (3). "" = no DataPipe: the data is downloaded instead.
   datapipe_id: "yX60Fm6IHF4A",
-  prolific_completion_code: "REPLACE_ME",
+  // FILL THIS IN FOR THE ACTUAL STUDY: the completion code from the study's completion path on
+  // Prolific. While it is "", the data is still saved, but participants are not sent back to Prolific.
+  prolific_completion_code: "",
   prolific_no_consent_code: "REPLACE_ME_NOCONSENT",
 
   // ---- Devices ---------------------------------------------------------------------

@@ -489,11 +489,13 @@ async function main() {
   timeline.push({
     type: jsPsychHtmlButtonResponse,
     stimulus: SAVE_ONLINE
-      ? `<p>Thank you! Your responses have been saved.</p><p>Press the button to go back to Prolific and finish.</p>`
+      ? (study.prolific_completion_code
+        ? `<p>Thank you! Your responses have been saved.</p><p>Press the button to go back to Prolific and finish.</p>`
+        : `<p>Thank you! That's the end of the study.</p>`)
       : `<p>Thank you! That's the end of the study (test mode: no redirect to Prolific).</p>`,
-    choices: [SAVE_ONLINE ? "Back to Prolific" : "Finish"],
+    choices: [SAVE_ONLINE && study.prolific_completion_code ? "Back to Prolific" : "Finish"],
     on_finish: () => {
-      if (SAVE_ONLINE) window.location.href = prolificUrl(study.prolific_completion_code);
+      if (SAVE_ONLINE && study.prolific_completion_code) window.location.href = prolificUrl(study.prolific_completion_code);
     },
   });
 
