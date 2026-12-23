@@ -10,7 +10,7 @@ registerStudy({
   // ---- Identity ------------------------------------------------------------------
   id: "study1_k",             // must match this file's name: studies/study1_k.js
   type: "video_rating",       // the trial screen: one video, one question, rating statements
-  version: "k1-0.3",          // saved on every data row; bump it whenever you change anything
+  version: "k1-0.4",          // saved on every data row; bump it whenever you change anything
 
   // ---- Saving data and Prolific ----------------------------------------------------
   // DataPipe experiment ID (pipe.jspsych.org). In DataPipe, "Number of conditions" must equal
@@ -112,7 +112,7 @@ registerStudy({
     {
       id: "similar_contrast",
       question: "This utterance is presenting:",
-      answers: ["A pair of similar items", "A pair of contrasting items"],
+      answers: ["A pair of contrasting items", "A pair of similar items"],
       items: [
         { utterance: 11 },
         { utterance: 12 },
