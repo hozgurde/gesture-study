@@ -1,20 +1,16 @@
 /*
- * Study 1: K. 39 utterances (1-30 and el1-el9), three versions of each video
+ * Study 1: K. 36 utterances (1-30 and alan_1-alan_6), three versions of each video
  * (unguided / A / B).
  *
  * To make another study: copy this file to studies/<new_id>.js, set "id" to <new_id>
  * (it must match the file name), edit the rest, and set ACTIVE_STUDY in js/config.js
  * (or open the site with ?study=<new_id>). Then open check.html to check it.
  */
-// File labels for el1-el6, whose files are named el<x>_M1/M2/M3 instead of _unguided/_A/_B.
-// M1 = unguided, M2 = A, M3 = B (same order as "conditions" below).
-const M_FILES = ["M1", "M2", "M3"];
-
 registerStudy({
   // ---- Identity ------------------------------------------------------------------
   id: "study1_k",             // must match this file's name: studies/study1_k.js
   type: "video_rating",       // the trial screen: one video, one question, rating statements
-  version: "k1-0.2",          // saved on every data row; bump it whenever you change anything
+  version: "k1-0.3",          // saved on every data row; bump it whenever you change anything
 
   // ---- Saving data and Prolific ----------------------------------------------------
   // DataPipe experiment ID (pipe.jspsych.org). In DataPipe, "Number of conditions" must equal
@@ -37,7 +33,7 @@ registerStudy({
   video_file: "kyle_{utterance}_{condition}.mp4",
   // A block or a single item can use its own "video_file" pattern, and its own
   // "file_conditions": the labels used in the file name for conditions 1, 2, 3
-  // (see the "el" block below). The data always records the names in "conditions".
+  // (e.g. file_conditions: ["M1", "M2", "M3"]). The data always records the names in "conditions".
 
   // ---- Conditions and counterbalancing --------------------------------------------
   // Condition 1, 2, 3 (also the {condition} part of the file name).
@@ -147,20 +143,18 @@ registerStudy({
       ],
     },
     {
-      // Same format as 1-9. Files: el1_M1.mp4 ... el6_M3.mp4, el7_unguided.mp4 ... el9_B.mp4
-      // Slots inside this block: el1 el4 el7 -> 1, el2 el5 el8 -> 2, el3 el6 el9 -> 3.
-      id: "choice_el",
+      // Ambiguous pronouns: who did what to whom? Files: alan_1_unguided.mp4 ... alan_6_B.mp4
+      // Slots inside this block: alan_1 alan_4 -> 1, alan_2 alan_5 -> 2, alan_3 alan_6 -> 3.
+      id: "choice_alan",
       video_file: "{utterance}_{condition}.mp4",
+      question: "What happened?",
       items: [
-        { utterance: "el1", file_conditions: M_FILES, question: "What happened?", answers: ["Maria misunderstood Elaina", "Elaina misunderstood Maria"] },
-        { utterance: "el2", file_conditions: M_FILES, question: "What happened?", answers: ["Cyclists ignored drivers", "Drivers ignored cyclists"] },
-        { utterance: "el3", file_conditions: M_FILES, question: "What happened?", answers: ["Linguists criticizes psychologists", "Psychologists criticizes linguists"] },
-        { utterance: "el4", file_conditions: M_FILES, question: "What happened?", answers: ["Maria misunderstood Elaina", "Elaina misunderstood Maria"] },
-        { utterance: "el5", file_conditions: M_FILES, question: "What happened?", answers: ["Cyclists ignored drivers", "Drivers ignored cyclists"] },
-        { utterance: "el6", file_conditions: M_FILES, question: "What happened?", answers: ["Linguists criticizes psychologists", "Psychologists criticizes linguists"] },
-        { utterance: "el7", question: "What he ended up buying?", answers: ["Shoe", "Hat"] },
-        { utterance: "el8", question: "What he is great at?", answers: ["Piano", "Guitar"]  },
-        { utterance: "el9", question: "What he liked?", answers: ["Apple", "Orange"] },
+        { utterance: "alan_1", answers: ["Maria misunderstood Elaina", "Elaina misunderstood Maria"] },
+        { utterance: "alan_2", answers: ["Cyclists ignored drivers", "Drivers ignored cyclists"] },
+        { utterance: "alan_3", answers: ["Hannah told Clara the news", "Clara told Hannah the news"] },
+        { utterance: "alan_4", answers: ["Anna recognized Sophia", "Sophia recognized Anna"] },
+        { utterance: "alan_5", answers: ["The boy next door pushed the neighbor's son", "The neighbor's son pushed the boy next door"] },
+        { utterance: "alan_6", answers: ["First years pranked second years", "Second years pranked first years"] },
       ],
     },
   ],
@@ -170,7 +164,7 @@ registerStudy({
     consent: "", // empty = no consent screen
     instructions: [
       `<h2>Instructions</h2>
-       <p>You will watch <b>39 short videos</b> of an animated character talking and gesturing.</p>
+       <p>You will watch <b>36 short videos</b> of an animated character talking and gesturing.</p>
        <p>Under each video there is <b>one question</b> about your understanding of the clip.</p>
 
       <p> After this, you will be asked to rate how human-like and appropriate you found the animation by rating your agreement to the following statements: </p>
@@ -183,6 +177,6 @@ registerStudy({
     ],
     after_practice: `
       <h2>Practice finished</h2>
-      <p>The real study starts now: <b>36 more videos</b>, in the same format.</p>`,
+      <p>The real study starts now: <b>33 more videos</b>, in the same format.</p>`,
   },
 });
