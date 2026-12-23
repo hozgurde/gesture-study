@@ -1,16 +1,24 @@
-# Private: maps hashed video names to systems. Never publish next to the study.
-tools/stimuli_manifest.csv
+# Allowlist: this repository is public and is served by GitHub Pages, so everything is
+# ignored unless it is listed here. Only the files the live website needs are listed.
+/*
+!/.gitignore
+!/index.html
+!/css/
+!/vendor/
 
-# Original renders and collected data
-raw_videos/
-results/
-tests/
+!/js/
+/js/*
+!/js/config.js
+!/js/experiment.js
+!/js/study-plan.js
+!/js/plugin-video-rating.js
+!/js/plugin-video-ranking.js
+!/js/plugin-video-pair.js
 
+# To publish another study, add its file here.
+!/studies/
+/studies/*
+!/studies/study1_k.js
 
 .DS_Store
 __pycache__/
-.pytest_cache/
-
-# Local Claude Code permissions (machine-specific)
-.claude/settings.local.json
-.claude/
